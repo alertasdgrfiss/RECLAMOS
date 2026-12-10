@@ -178,6 +178,28 @@
   #cam .cambar .btn{margin:0}
   #cam .cb{background:none;border:0;color:var(--cy);font-weight:700;font-size:15px;min-width:76px;cursor:pointer}
   #cam .disp{width:74px;height:74px;border-radius:50%;background:var(--bl);border:6px solid var(--cy);cursor:pointer}
+  #print{display:none}
+  @media print{
+    body>*:not(#print){display:none!important}
+    #print{display:block;color:#000;font-size:12px;line-height:1.4}
+    @page{size:A4;margin:14mm}
+  }
+  .pr-head{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #153244;padding-bottom:8px;margin-bottom:10px}
+  .pr-head img{height:46px}
+  .pr-head .t{text-align:right;font-size:11px}
+  .pr-tit{font-size:18px;font-weight:700;margin:6px 0 10px;text-transform:uppercase}
+  .pr-sec{border:1px solid #999;border-radius:4px;padding:8px 10px;margin-bottom:8px;break-inside:avoid}
+  .pr-sec h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;color:#153244}
+  .pr-sec table{width:100%;border-collapse:collapse;font-size:12px;background:none}
+  .pr-sec td{padding:2px 4px;border:0;vertical-align:top}
+  .pr-sec td:first-child{width:34%;color:#444}
+  .pr-fotos{display:flex;gap:8px}.pr-fotos div{flex:1;text-align:center;font-size:11px}
+  .pr-fotos img{max-width:100%;max-height:200px;border:1px solid #ccc}
+  .pr-firmas{display:flex;gap:40px;margin-top:40px}.pr-firmas div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px;font-size:11px}
+  .semaf{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px}
+  .s-VERDE{background:#16704a}.s-AMARILLO{background:#e0a100}.s-ROJO{background:var(--rojo)}
+  .barra-cal{height:10px;background:var(--suave);border-radius:6px;overflow:hidden;margin:8px 0 4px}
+  .barra-cal span{display:block;height:100%}
   #zoom{position:fixed;inset:0;background:rgba(12,36,43,.92);display:none;align-items:center;justify-content:center;z-index:30}
   #zoom img{max-width:96%;max-height:96%}
 </style>
@@ -185,6 +207,7 @@
 <body>
 <div id="app" style="flex:1;display:flex;flex-direction:column"><div class="spin"></div></div>
 <div id="toast"></div>
+<div id="print"></div>
 <div id="ocupado"><div class="spin"></div></div>
 <div id="cam"><div class="camtop"><span id="camTit">Sacá la foto</span></div>
   <video id="camVideo" playsinline muted autoplay></video><img id="camImg" alt="Vista previa">
@@ -209,11 +232,11 @@ const IC_VOLVER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" s
 
 let ID_INICIAL = '';
 const S = { token: null, ini: null, tab: 'pend', lista: [], mes: mesActual(), tef: '', form: null, det: null, pantalla: 'home' };
-const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Resuelto · para revisar', 'b-ver'], RESPONDIDO: ['Respondido', 'b-ver'], CERRADO: ['Cerrado', 'b-gris'], ANULADO: ['Anulado', 'b-gris'] };
+const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Finalizado · espera validación', 'b-ver'], REVISION_FISCAL: ['Para validar (fiscal)', 'b-rojo'], RESPONDIDO: ['Respondida', 'b-ver'], PRE_OS: ['Pre-OS · falta emitir', 'b-am'], CERRADO: ['Cerrado', 'b-gris'], ANULADO: ['Anulado', 'b-gris'] };
 const TIPO_N = { RECLAMO: 'Solicitud de limpieza', ORDEN_SERVICIO: 'Orden de servicio', NOTA_PEDIDO: 'Nota de pedido' };
 const ROL_N = { SOLICITANTE: 'Solicitante', FISCAL: 'Fiscal', EMPRESA: 'Empresa', ADMIN: 'Administración' };
-const CUMP_N = { EN_PLAZO: 'En plazo', FUERA_DE_PLAZO: 'Fuera de plazo' };
-const CIERRE_N = { CONFORME: 'Aprobado por el fiscal', AUTOMATICO: 'Automático (sin revisión del fiscal)', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida' };
+const CUMP_N = { EN_PLAZO: 'Cumplido en término', FUERA_DE_PLAZO: 'Fuera de término' };
+const CIERRE_N = { CONFORME: 'Conforme del solicitante', FISCAL_APROBO: 'Validado por el fiscal', AUTOMATICO: 'Automático', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida' };
 const SPIN = '<div class="spin"></div>';
 
 /* ---------- utilidades ---------- */
@@ -230,9 +253,10 @@ function reloj(s) {
   const diff = (s.venc - Date.now()) / 60000;
   return diff >= 0 ? '<span class="rel ok">Vence en ' + dur(diff) + '</span>' : '<span class="rel mal">Vencido hace ' + dur(diff) + '</span>';
 }
-const EST_SOL = { ABIERTO: ['Enviada', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Terminada', 'b-ver'], CERRADO: ['Terminada', 'b-ver'], ANULADO: ['Anulada', 'b-gris'] };
+const EST_SOL = { ABIERTO: ['Enviada', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Terminada · ¿quedó bien?', 'b-am'], REVISION_FISCAL: ['Terminada', 'b-ver'], CERRADO: ['Terminada', 'b-ver'], ANULADO: ['Anulada', 'b-gris'] };
 function esSolicitante() { return S.ini && S.ini.user.rol === 'SOLICITANTE'; }
 function estadoVisible(s) { return (esSolicitante() ? EST_SOL[s.estado] : EST[s.estado]) || [s.estado, '']; }
+function idVisible(s) { return (s.tipo === 'RECLAMO' ? '#' : '') + s.id; }
 function primerNombre(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
 function efectorVisible() { const e = (S.ini && S.ini.efectores) || []; return e.length === 1 ? e[0] : 'DGRFISS'; }
 const store = {
@@ -382,34 +406,36 @@ function vHome() {
 function cambiarTab(t) { S.tab = t; vHome(); }
 
 /* ---------- listas según el rol ---------- */
+function esFiscal() { return ['FISCAL', 'ADMIN'].includes(S.ini.user.rol); }
 function tabsRol() {
   const r = S.ini.user.rol;
   if (r === 'SOLICITANTE') return [['curso', 'En curso'], ['term', 'Terminadas']];
-  if (r === 'EMPRESA') return [['hacer', 'Por hacer'], ['espera', 'En revisión'], ['term', 'Terminadas']];
-  return [['pend', 'Pendientes'], ['rev', 'Para revisar'], ['venc', 'Vencidas'], ['term', 'Terminadas'], ['tab', 'Tablero']];
+  if (r === 'EMPRESA') return [['hacer', 'Por hacer'], ['espera', 'Finalizadas'], ['term', 'Cerradas']];
+  return [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero']];
 }
 function tituloListas() {
   const r = S.ini.user.rol;
-  return r === 'SOLICITANTE' ? 'Mis solicitudes' : r === 'EMPRESA' ? 'Mis tareas' : r === 'FISCAL' ? 'Solicitudes de mis edificios' : 'Todas las solicitudes';
+  return r === 'SOLICITANTE' ? 'Mis solicitudes' : r === 'EMPRESA' ? 'Mis tareas' : r === 'FISCAL' ? 'Mis edificios' : 'Todos los edificios';
 }
 function vencida(s) { return ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.venc && s.venc < Date.now(); }
 const FILTRO_TAB = {
-  curso: s => ['ABIERTO', 'EN_CURSO'].includes(s.estado),
+  curso: s => ['ABIERTO', 'EN_CURSO', 'RESUELTO'].includes(s.estado),
   hacer: s => ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.tipo !== 'NOTA_PEDIDO',
-  espera: s => ['RESUELTO', 'RESPONDIDO'].includes(s.estado) || (s.tipo === 'NOTA_PEDIDO' && s.estado === 'ABIERTO'),
-  pend: s => !vencida(s) && !['RESUELTO', 'RESPONDIDO'].includes(s.estado),
-  rev: s => ['RESUELTO', 'RESPONDIDO'].includes(s.estado),
-  venc: s => vencida(s)
+  espera: s => ['RESUELTO', 'REVISION_FISCAL', 'RESPONDIDO'].includes(s.estado) || (s.tipo === 'NOTA_PEDIDO' && s.estado === 'ABIERTO'),
+  pend: s => s.tipo !== 'ORDEN_SERVICIO' && ['ABIERTO', 'EN_CURSO', 'RESUELTO'].includes(s.estado),
+  exc: s => s.estado === 'REVISION_FISCAL',
+  os: s => s.tipo === 'ORDEN_SERVICIO'
 };
 const VACIO_TAB = {
-  curso: 'No tenés solicitudes en curso.', hacer: 'No hay tareas por hacer.', espera: 'No hay nada en espera.',
-  pend: 'No hay nada pendiente.', rev: 'No hay nada para revisar.', venc: 'No hay solicitudes vencidas.', term: 'No hay solicitudes terminadas en este mes.'
+  curso: 'No tenés solicitudes en curso.', hacer: 'No hay tareas por hacer.', espera: 'No hay tareas finalizadas esperando cierre.',
+  pend: 'No hay solicitudes en curso.', exc: 'No hay excepciones: todo dentro de lo normal.', os: 'No hay órdenes de servicio abiertas.',
+  term: 'No hay nada cerrado en este mes.'
 };
-function actualizarConteos(todas) {
+function actualizarConteos(todas, incs) {
   Object.keys(FILTRO_TAB).forEach(k => {
     const el = document.getElementById('cnt-' + k); if (!el) return;
-    const n = todas.filter(FILTRO_TAB[k]).length;
-    el.textContent = n ? n : ''; el.className = 'cnt' + (n ? ' on' : '') + ((k === 'venc' || k === 'rev') && n ? ' mal' : '');
+    const n = todas.filter(FILTRO_TAB[k]).length + (k === 'exc' ? (incs || []).length : 0);
+    el.textContent = n ? n : ''; el.className = 'cnt' + (n ? ' on' : '') + (k === 'exc' && n ? ' mal' : '');
   });
 }
 async function cargarTab(silencioso) {
@@ -421,22 +447,59 @@ async function cargarTab(silencioso) {
     if (term) $('#mes').onchange = e => { S.mes = e.target.value || mesActual(); cargarTab(); };
   }
   try {
-    const data = await call('listar', { vista: term ? 'hist' : 'pend', mes: S.mes });
-    if (term) S.lista = data.filter(s => (esSolicitante() ? ['RESUELTO', 'CERRADO', 'ANULADO'] : ['CERRADO', 'ANULADO']).includes(s.estado));
-    else { S.lista = data.filter(FILTRO_TAB[S.tab] || (() => true)); actualizarConteos(data); }
+    const [data, incs] = await Promise.all([
+      call('listar', { vista: term ? 'hist' : 'pend', mes: S.mes }),
+      esFiscal() && !term ? call('incumplimientos', { estado: 'PENDIENTE' }) : Promise.resolve([])
+    ]);
+    S.incs = incs;
+    if (term) S.lista = data.filter(s => (esSolicitante() ? ['REVISION_FISCAL', 'CERRADO', 'ANULADO'] : ['CERRADO', 'ANULADO']).includes(s.estado));
+    else { S.lista = data.filter(FILTRO_TAB[S.tab] || (() => true)); actualizarConteos(data, incs); }
     pintarLista();
   } catch (e) { const l = $('#lista'); if (l) l.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
 }
 function pintarLista() {
   const l = $('#lista'); if (!l) return;
+  if (S.tab === 'exc') {
+    const incs = S.incs || [];
+    if (!S.lista.length && !incs.length) { l.innerHTML = `<p class="vacio">${VACIO_TAB.exc}</p>`; return; }
+    l.innerHTML = (S.lista.length ? `<div class="grupo-t">Para validar (${S.lista.length})</div>` + S.lista.map(card).join('') : '') +
+      (incs.length ? `<div class="grupo-t" style="margin-top:18px">Incumplimientos a tratar (${incs.length})</div>` + incs.map(cardInc).join('') : '');
+    return;
+  }
   if (!S.lista.length) { l.innerHTML = `<p class="vacio">${VACIO_TAB[S.tab] || 'No hay solicitudes.'}</p>`; return; }
   l.innerHTML = S.lista.map(card).join('');
+}
+function cardInc(i) {
+  return `<div class="card inc ${i.gravedad === 'GRAVE' ? 'urg' : ''}" id="inc-${esc(i.id)}">
+    <div class="c1"><b>${esc(i.id)}</b><span class="badge ${i.gravedad === 'GRAVE' ? 'b-rojo' : 'b-am'}">Falta ${esc(i.gravedad.toLowerCase())}</span></div>
+    <div class="c2">${esc(i.motivoTxt)}</div>
+    <div class="c3"><a href="#" onclick="event.preventDefault();vDetalle('${esc(i.ticket)}')">#${esc(i.ticket)}</a> · ${esc(i.categoria)} · ${esc(i.sector)} · ${esc(i.efector)}</div>
+    <div class="c3" style="margin-top:6px">${esc(i.regla)}<br><b>Encuadre:</b> ${esc(i.inciso)}${i.obs ? '<br><b>Obs.:</b> ' + esc(i.obs) : ''}</div>
+    <div class="c4"><span>${fh(i.fecha)}</span></div>
+    <div class="fila2" id="incb-${esc(i.id)}"><button class="btn cta" onclick="formInc('${esc(i.id)}', true)">Convalidar → pre-OS</button><button class="btn sec" onclick="formInc('${esc(i.id)}', false)">Desestimar</button></div>
+  </div>`;
+}
+function formInc(id, convalidar) {
+  const b = document.getElementById('incb-' + id);
+  b.outerHTML = `<div id="incf-${esc(id)}"><label>${convalidar ? 'Observación (opcional)' : 'Motivo para desestimar (obligatorio)'}</label>
+    <textarea id="inco-${esc(id)}" maxlength="500"></textarea>
+    <div class="fila2"><button class="btn sec" onclick="cargarTab()">Cancelar</button><button class="btn ${convalidar ? 'cta' : 'no'}" onclick="enviarInc('${esc(id)}', ${convalidar})">${convalidar ? 'Convalidar' : 'Desestimar'}</button></div></div>`;
+}
+async function enviarInc(id, convalidar) {
+  const obs = val('#inco-' + id);
+  if (!convalidar && !obs) return toast('Escribí el motivo', true);
+  ocupado(true);
+  try {
+    const r = await call(convalidar ? 'convalidarInc' : 'desestimarInc', { id, obs });
+    toast(convalidar ? 'Listo: se armó la ' + r.preId + '. Emitila desde Órdenes de servicio.' : 'Incumplimiento desestimado');
+    cargarTab();
+  } catch (e) { toast(e.message, true); } finally { ocupado(false); }
 }
 function card(s) {
   const e = estadoVisible(s);
   const titulo = s.tipo === 'RECLAMO' ? s.categoria : s.asunto;
   return `<div class="card ${s.urgente ? 'urg' : ''}" onclick="vDetalle('${esc(s.id)}')">
-    <div class="c1"><b>${esc(s.id)}</b><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''}</div>
+    <div class="c1"><b>${esc(idVisible(s))}</b><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''}</div>
     <div class="c2">${esc(titulo)}</div>
     <div class="c3">${esc(TIPO_N[s.tipo] || s.tipo)} · ${esc(s.efector)}${s.sector ? ' · ' + esc(s.sector) : ''}</div>
     <div class="c4"><span>${fh(s.alta)} · ${esc(s.creadoNombre)}</span>${reloj(s)}</div></div>`;
@@ -665,6 +728,9 @@ function pintarDetalle() {
   if (s.tipo === 'RECLAMO') filas.push(['Problema', s.categoria + (s.urgente ? ' (urgente)' : '')]); else filas.push(['Asunto', s.asunto]);
   if (s.descripcion) filas.push(['Detalle', s.descripcion]);
   filas.push(['Cargado', fh(s.alta) + ' · ' + s.creadoNombre]);
+  if (s.reaperturas && !sol) filas.push(['Reaperturas', String(s.reaperturas)]);
+  if (s.emisionTs) filas.push(['Emitida', fh(s.emisionTs)]);
+  if (s.folio) filas.push(['Libro de Órdenes', 'Notificada · Folio ' + s.folio]);
   if (!sol) filas.push(['Plazo', dur(s.plazoMin) + ' · vence ' + fh(s.venc)]);
   if (s.tomadoTs && !sol) filas.push(['Tomado', fh(s.tomadoTs) + ' · ' + s.tomadoPor]);
   if (s.resueltoTs) filas.push([s.tipo === 'RECLAMO' ? (sol ? 'Terminada' : 'Resuelto') : 'Respondido', fh(s.resueltoTs) + (sol ? '' : ' · ' + s.resueltoPor)]);
@@ -677,12 +743,16 @@ function pintarDetalle() {
     <figure id="fa">${s.fotoAntes ? SPIN : 'Sin foto'}<figcaption>Antes</figcaption></figure>
     <figure id="fd">${s.fotoDespues ? SPIN : 'Sin foto'}<figcaption>${s.tipo === 'RECLAMO' ? 'Después' : 'Respuesta'}</figcaption></figure></div>` : '';
   $('#det').innerHTML = `<div class="panel">
-    <div class="c1"><h2 style="margin:0 8px 0 0">${esc(s.id)}</h2><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''} ${sol ? '' : reloj(s)}</div>
-    <dl class="dl">${filas.map(f => `<dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>${fotos}</div>
+    <div class="c1"><h2 style="margin:0 8px 0 0">${esc(idVisible(s))}</h2><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''} ${sol ? '' : reloj(s)}</div>
+    <dl class="dl">${filas.map(f => `<dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>
+    ${s.ticketRef ? `<button class="btn sec" onclick="vDetalle('${esc(s.ticketRef)}')">Ver ticket #${esc(s.ticketRef)}</button>` : ''}
+    ${s.tipo === 'ORDEN_SERVICIO' && s.estado !== 'PRE_OS' && esFiscal() ? `<button class="btn sec" onclick="imprimirOS('${esc(s.id)}')">Imprimir OS</button>` : ''}${fotos}
+    ${s.fotoFolio ? `<div class="fotos"><figure id="ff">${SPIN}<figcaption>Folio firmado</figcaption></figure></div>` : ''}</div>
     ${acciones.length ? `<div class="panel" id="acc">${botonesAccion(acciones, s)}</div>` : ''}
     ${sol ? '' : `<div class="panel"><h3 style="margin-top:0">Historial</h3><div class="hist">${historial.map(h => `<div><b>${fh(h.fecha)} · ${esc(h.accion.replace(/_/g, ' '))}</b><br>${esc(h.detalle)} <small>${esc(h.email)}</small></div>`).join('') || 'Sin movimientos'}</div></div>`}`;
   if (s.fotoAntes) cargarFoto(s.fotoAntes, '#fa', 'Antes');
   if (s.fotoDespues) cargarFoto(s.fotoDespues, '#fd', s.tipo === 'RECLAMO' ? 'Después' : 'Respuesta');
+  if (s.fotoFolio) cargarFoto(s.fotoFolio, '#ff', 'Folio firmado');
 }
 async function cargarFoto(fileId, sel, cap) {
   try {
@@ -694,15 +764,38 @@ function zoom(src) { $('#zoomImg').src = src; $('#zoom').style.display = 'flex';
 
 function botonesAccion(acc, s) {
   const emp = [], fis = [], sol = [];
+  const yoCreador = s.creadoPor && S.ini.user.email && s.creadoPor.toLowerCase() === S.ini.user.email.toLowerCase();
   if (acc.includes('TOMAR')) emp.push(`<button class="btn sec" onclick="accionSimple('tomar')">Voy en camino (tomar)</button>`);
-  if (acc.includes('RESOLVER')) emp.push(`<button class="btn cta" onclick="formResolver()">Marcar resuelto con foto</button>`);
+  if (acc.includes('RESOLVER')) emp.push(`<button class="btn cta" onclick="formResolver()">Terminé: subir foto</button>`);
   if (acc.includes('RESPONDER')) (s.tipo === 'NOTA_PEDIDO' ? fis : emp).push(`<button class="btn cta" onclick="formResponder()">Responder</button>`);
-  if (acc.includes('CONFORMIDAD')) fis.push(`<p style="margin:0 0 4px;font-weight:700">Revisión: ¿quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">Aprobar</button><button class="btn no" onclick="formNoConforme()">No quedó bien</button></div>`);
-  if (acc.includes('CIERRE_FISCAL')) fis.push(`<button class="btn sec" onclick="formCierreFiscal()">${s.tipo === 'ORDEN_SERVICIO' ? 'Cerrar / anular orden' : 'Cierre del fiscal'}</button>`);
+  if (acc.includes('CONFORMIDAD')) {
+    const bot = `<p style="margin:0 0 4px;font-weight:700">¿Quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">👍 Quedó bien</button><button class="btn no" onclick="formNoConforme()">👎 Quedó mal</button></div>`;
+    (yoCreador && !esFiscal() ? sol : fis).push(bot);
+  }
+  if (acc.includes('EMITIR_OS')) fis.push(`<p class="ayuda" style="margin:0 0 4px">Al emitir se le asigna el número correlativo del Libro de Órdenes y se notifica a la empresa.</p><button class="btn cta" onclick="emitirOS()">Emitir OS</button>`);
+  if (acc.includes('FOLIO')) fis.push(`<button class="btn sec" onclick="formFolio()">Cargar folio firmado del Libro</button>`);
+  if (acc.includes('CIERRE_FISCAL')) fis.push(`<button class="btn sec" onclick="formCierreFiscal()">${s.tipo === 'ORDEN_SERVICIO' ? (s.estado === 'PRE_OS' ? 'Anular pre-OS' : 'Cerrar / anular orden') : 'Cierre del fiscal'}</button>`);
   const admin = S.ini.user.rol === 'ADMIN';
   const bloque = (t, arr) => arr.length ? (admin ? `<div class="grupo-t" style="margin-top:14px">${t}</div>` : '') + arr.join('') : '';
   return `<h3 style="margin-top:0">Acciones</h3>${admin ? '<p class="ayuda" style="margin-top:-4px">Como administración podés actuar en nombre de cualquier rol. Queda registrado con tu nombre.</p>' : ''}
-    ${bloque('Como empresa', emp)}${bloque('Como fiscal', fis)}<div id="accForm"></div>`;
+    ${bloque('Como solicitante', sol)}${bloque('Como empresa', emp)}${bloque('Como fiscal', fis)}<div id="accForm"></div>`;
+}
+async function emitirOS() {
+  ocupado(true);
+  try { const r = await call('emitirOS', { id: S.det.s.id }); toast('Emitida: ' + r.id); await vDetalle(r.id); }
+  catch (e) { toast(e.message, true); } finally { ocupado(false); }
+}
+function formFolio() {
+  S.folio = { foto: null, ts: 0 };
+  $('#accForm').innerHTML = `<label for="fNum">N° de folio del Libro de Órdenes</label><input id="fNum" type="text" maxlength="30">
+    <label>Foto del folio firmado</label><div id="fFolio"></div>
+    <button class="btn cta" onclick="enviarFolio()">Marcar notificada en Libro</button>`;
+  bloqueFoto('#fFolio', S.folio, true, 'Foto del folio firmado', () => S.det.s.id + ' · Libro de Órdenes');
+}
+async function enviarFolio() {
+  if (!val('#fNum')) return toast('Escribí el número de folio', true);
+  if (!S.folio.foto) return toast('Falta la foto del folio', true);
+  await accionSimple('folioOS', { folio: val('#fNum'), foto: S.folio.foto, fotoTs: S.folio.ts });
 }
 async function accionSimple(accion, extra) {
   ocupado(true);
@@ -716,11 +809,11 @@ function formResolver() {
     <div id="rFoto"></div>
     <label for="rCom">Comentario (opcional)</label><textarea id="rCom" maxlength="500"></textarea>
     <button class="btn cta" id="rEnv" onclick="resolver()">Confirmar resuelto</button>`;
-  bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', lugarDe(S.det.s));
+  bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', '#' + S.det.s.id + ' · ' + lugarDe(S.det.s));
 }
 async function resolver() {
   if (!S.cierre.foto) return toast('Falta la foto', true);
-  if (Date.now() - S.cierre.ts > S.ini.fotoMaxMin * 60000) { S.cierre.foto = null; bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', lugarDe(S.det.s)); return toast('La foto tiene más de ' + S.ini.fotoMaxMin + ' minutos. Sacá una nueva.', true); }
+  if (Date.now() - S.cierre.ts > S.ini.fotoMaxMin * 60000) { S.cierre.foto = null; bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', '#' + S.det.s.id + ' · ' + lugarDe(S.det.s)); return toast('La foto tiene más de ' + S.ini.fotoMaxMin + ' minutos. Sacá una nueva.', true); }
   $('#rEnv').disabled = true;
   await accionSimple('resolver', { foto: S.cierre.foto, fotoTs: S.cierre.ts, comentario: val('#rCom') });
   const b = $('#rEnv'); if (b) b.disabled = false;
@@ -739,7 +832,7 @@ function responder() {
 }
 function conformidad(ok, com) { accionSimple('conformidad', { conforme: ok, comentario: com || '' }); }
 function formNoConforme() {
-  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="500"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Reabrir (vuelve a la empresa)</button>`;
+  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="500"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Reabrir (vuelve a la empresa, el plazo sigue)</button>`;
 }
 function formCierreFiscal() {
   const s = S.det.s;
@@ -757,6 +850,51 @@ function cierreFiscal() {
   accionSimple('cierreFiscal', { resultado: r, obs: o });
 }
 
+/* ---------- impresión ---------- */
+function cabeceraImpresion(titulo) {
+  return `<div class="pr-head"><img src="${LOGO_DGRFISS_AZUL}" alt=""><div class="t"><b>GCBA – Ministerio de Salud</b><br>Dirección General de Recursos Físicos en Salud</div></div><div class="pr-tit">${esc(titulo)}</div>`;
+}
+function filasPr(f) { return `<table>${f.map(x => `<tr><td>${esc(x[0])}</td><td><b>${esc(x[1] == null || x[1] === '' ? '—' : x[1])}</b></td></tr>`).join('')}</table>`; }
+async function imprimirYEsperar() {
+  const imgs = Array.from(document.querySelectorAll('#print img'));
+  await Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+  window.print();
+}
+async function imprimirOS(id) {
+  ocupado(true);
+  try {
+    const d = await call('osDatos', { id });
+    const os = d.os, t = d.ticket, ef = d.efector, inc = d.inc;
+    const foto = f => f ? call('foto', { fileId: f }).catch(() => '') : Promise.resolve('');
+    const [fa, fd] = await Promise.all([foto(t && t.fotoAntes), foto(t && t.fotoDespues)]);
+    const demora = t && t.venc ? Math.round(((t.resueltoTs || Date.now()) - t.venc) / 60000) : 0;
+    const hsOS = Math.round((os.plazoMin || 2880) / 60);
+    $('#print').innerHTML = cabeceraImpresion('Orden de Servicio N° ' + os.id) +
+      `<div class="pr-sec">${filasPr([['Establecimiento', os.efector], ['Contratista', ef.empresa || '_______________________'], ['Orden de compra / Licitación', ef.oc || '_______________________'],
+        ['Ticket vinculado', t ? '#' + t.id : '—'], ['Fecha de emisión', fh(os.emisionTs)]])}</div>` +
+      (t ? `<div class="pr-sec"><h4>1) Detalle</h4>${filasPr([['Sector', t.sector + (t.tipoArea ? ' · Área ' + t.tipoArea.toLowerCase() : '') + (t.asistencial ? ' · ' + (t.asistencial === 'SI' ? 'asistencial' : 'no asistencial') : '')],
+        ['Motivo', t.categoria], ['Detalle', t.descripcion], ['Solicitante', t.creadoNombre]])}</div>
+      <div class="pr-sec"><h4>2) Trazabilidad horaria</h4>${filasPr([['Apertura / notificación', fh(t.alta)], ['Plazo máximo (Art. 7.5 PET)', dur(t.plazoMin)], ['Vencimiento', fh(t.venc)],
+        ['Estado al vencimiento', t.resueltoTs && t.resueltoTs <= t.venc ? 'Cumplido en término' : 'Sin cierre al vencimiento'], ['Cierre de la empresa', t.resueltoTs ? fh(t.resueltoTs) + ' · ' + t.resueltoPor : 'Sin cierre'],
+        ['Demora', demora > 0 ? dur(demora) : '—'], ['Reaperturas', String(t.reaperturas || 0)]])}</div>` :
+      `<div class="pr-sec"><h4>1) Detalle</h4>${filasPr([['Asunto', os.asunto], ['Sector', os.sector], ['Detalle', os.descripcion]])}</div>`) +
+      `<div class="pr-sec"><h4>${t ? '3' : '2'}) Encuadre</h4>${filasPr([['Norma', 'Art. 7.5 PET – Pliego de Limpieza 2026'], ['Encuadre', inc ? inc.inciso : '—'],
+        ['Calificación', inc ? 'Falta ' + inc.gravedad.toLowerCase() + ' – ' + inc.regla : '—'], ['Reincidencia', d.incumplimientosMes ? d.incumplimientosMes + ' incumplimiento(s) en el mes' : '—']])}</div>` +
+      (t ? `<div class="pr-sec"><h4>4) Registro fotográfico</h4><div class="pr-fotos"><div>${fa ? `<img src="${fa}" alt="">` : 'Sin foto'}<br>Apertura</div><div>${fd ? `<img src="${fd}" alt="">` : 'Sin foto'}<br>Cierre</div></div></div>` : '') +
+      `<div class="pr-sec"><h4>${t ? '5' : '3'}) Intimación</h4><p style="margin:0">Se intima a la contratista a regularizar la situación descripta y a dar respuesta por escrito dentro de las ${hsOS} horas de notificada la presente.
+        Se le recuerda que la falta de notificación de esta Orden de Servicio en el Libro de Órdenes dentro de las 24 horas de emitida hace correr la penalidad del inciso s (0,20% por día de demora).</p>
+        ${os.descripcion && t ? `<p style="margin:6px 0 0"><b>Observaciones:</b> ${esc(os.descripcion)}</p>` : ''}</div>
+      <div class="pr-firmas"><div>Fiscalización<br>Firma y aclaración</div><div>Contratista – Representante Técnico<br>Firma, aclaración y fecha</div></div>`;
+    await imprimirYEsperar();
+  } catch (e) { toast(e.message, true); } finally { ocupado(false); }
+}
+function imprimirReporte() {
+  const tb = $('#tb'); if (!tb) return;
+  $('#print').innerHTML = cabeceraImpresion('Reporte mensual de limpieza · ' + S.mes + (S.tef ? ' · ' + S.tef : '')) +
+    `<div>${tb.innerHTML.replace(/<button[\s\S]*?<\/button>/g, '')}</div><p style="font-size:10px;color:#555;margin-top:10px">Emitido por el sistema el ${fh(Date.now())} (PBCP pág. 45).</p>`;
+  imprimirYEsperar();
+}
+
 /* ---------- tablero ---------- */
 async function vTablero() {
   const c = $('#cont');
@@ -769,13 +907,25 @@ async function vTablero() {
     S.tabData = t;
     const st = t.stats;
     const kpi = (tt, v, cl) => `<div class="kpi ${cl || ''}"><div class="v">${v}</div><div class="t">${tt}</div></div>`;
-    $('#tb').innerHTML = `<div class="kpis">
+    const cal = (t.calidad || []).map(c => {
+      const pct = Math.min(100, Math.round(c.puntos / c.limite * 100));
+      const col = c.semaforo === 'ROJO' ? 'var(--rojo)' : c.semaforo === 'AMARILLO' ? '#e0a100' : '#16704a';
+      return `<div class="kpi"><div style="font-weight:700"><span class="semaf s-${c.semaforo}"></span>${esc(c.efector)}</div>
+        <div class="barra-cal"><span style="width:${pct}%;background:${col}"></span></div>
+        <div class="t">${c.puntos} de ${c.limite} puntos · ${c.leves} leve(s) · ${c.graves} grave(s)${c.pendientes ? ' · ' + c.pendientes + ' sin tratar' : ''}</div></div>`;
+    }).join('');
+    const incs = t.incumplimientos || [];
+    S.tabIncs = incs;
+    $('#tb').innerHTML = `<h3 style="margin-top:4px">Calidad del mes (Art. 7.4)</h3><div class="kpis">${cal || '<p class="vacio">Sin datos.</p>'}</div>
+    <p class="ayuda" style="margin-top:0">Verde: menos del 70% del límite · Amarillo: cerca del límite · Rojo: supera el nivel de aceptación.</p>
+    <div class="kpis">
       ${kpi('Solicitudes de limpieza', st.total, 'dest')}
-      ${kpi('% resueltas en plazo', st.cumplimiento === null ? '—' : st.cumplimiento + '%', st.cumplimiento !== null && st.cumplimiento < 90 ? 'mal' : 'bien')}
+      ${kpi('% cumplidas en término', st.cumplimiento === null ? '—' : st.cumplimiento + '%', st.cumplimiento !== null && st.cumplimiento < 90 ? 'mal' : 'bien')}
       ${kpi('Fuera de plazo', st.fueraPlazo, st.fueraPlazo ? 'mal' : '')}
       ${kpi('Abiertas vencidas', st.vencidos, st.vencidos ? 'mal' : '')}
+      ${kpi('Incumplimientos', incs.length, incs.length ? 'mal' : '')}
       ${kpi('Tiempo prom. de resolución', st.promMin === null ? '—' : dur(st.promMin))}
-      ${kpi('Falta conformidad', st.pendConformidad)}
+      ${kpi('Esperando validación', st.pendConformidad)}
       ${kpi('Órdenes de servicio', t.os.total + (t.os.abiertas ? ' <small>(' + t.os.abiertas + ' abiertas)</small>' : ''))}
       ${kpi('Notas de pedido', t.np.total + (t.np.abiertas ? ' <small>(' + t.np.abiertas + ' abiertas)</small>' : ''))}
     </div>
@@ -784,6 +934,9 @@ async function vTablero() {
       ${st.porCategoria.map(c => `<tr><td>${esc(c.nombre)}</td><td class="n">${c.total}</td><td class="n">${c.enPlazo}</td><td class="n">${c.fuera}</td><td class="n">${c.abiertos}</td></tr>`).join('')}</table>` : '<p class="vacio">Sin solicitudes en el período.</p>'}
     <h3>Sectores con más solicitudes</h3>
     ${st.porSector.length ? `<table><tr><th>Sector</th><th class="n">Solicitudes</th></tr>${st.porSector.map(x => `<tr><td>${esc(x.nombre)}</td><td class="n">${x.total}</td></tr>`).join('')}</table>` : '<p class="vacio">—</p>'}
+    <h3>Incumplimientos del mes</h3>
+    ${incs.length ? `<table><tr><th>Fecha</th><th>Ticket</th><th>Motivo</th><th>Falta</th><th>Estado</th></tr>${incs.map(i => `<tr><td>${fh(i.fecha)}</td><td>#${esc(i.ticket)}</td><td>${esc(i.motivoTxt)}</td><td>${esc(i.gravedad.toLowerCase())}</td><td>${esc(i.estado.toLowerCase())}${i.osId ? ' · ' + esc(i.osId) : ''}</td></tr>`).join('')}</table>` : '<p class="vacio">Sin incumplimientos en el mes.</p>'}
+    <button class="btn cta" onclick="imprimirReporte()">Imprimir reporte mensual</button>
     <button class="btn sec" onclick="descargarCsv()">Descargar detalle (CSV)</button>
     <p class="ayuda">El día 1 de cada mes llega por mail el resumen del mes anterior con este mismo detalle adjunto.</p>`;
   } catch (e) { $('#tb').innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
