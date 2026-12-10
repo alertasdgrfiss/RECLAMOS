@@ -58,6 +58,9 @@
   .tabs{display:flex;gap:4px;border-bottom:2px solid var(--bo);margin-bottom:14px}
   .tab{background:none;border:0;padding:10px 12px;font-weight:700;font-size:15px;color:var(--tx2);border-bottom:3px solid transparent;margin-bottom:-2px;cursor:pointer}
   .tab.on{color:var(--az);border-color:var(--az)}
+  .tabs{overflow-x:auto;scrollbar-width:none}.tab{white-space:nowrap}
+  .cnt{display:none;margin-left:6px;font-size:12px;min-width:20px;padding:1px 6px;border-radius:10px;background:var(--cy);color:var(--az)}
+  .cnt.on{display:inline-block}.cnt.mal{background:var(--rojo);color:var(--bl)}
   .card{background:var(--bl);border:1px solid var(--bo);border-left:6px solid var(--cy);border-radius:12px;padding:12px 14px;margin-bottom:10px;cursor:pointer}
   .card.urg{border-left-color:var(--rojo)}
   .c1{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
@@ -206,11 +209,11 @@ const IC_VOLVER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" s
 
 let ID_INICIAL = '';
 const S = { token: null, ini: null, tab: 'pend', lista: [], mes: mesActual(), tef: '', form: null, det: null, pantalla: 'home' };
-const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Resuelto · falta conformidad', 'b-ver'], RESPONDIDO: ['Respondido', 'b-ver'], CERRADO: ['Cerrado', 'b-gris'], ANULADO: ['Anulado', 'b-gris'] };
+const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Resuelto · para revisar', 'b-ver'], RESPONDIDO: ['Respondido', 'b-ver'], CERRADO: ['Cerrado', 'b-gris'], ANULADO: ['Anulado', 'b-gris'] };
 const TIPO_N = { RECLAMO: 'Solicitud de limpieza', ORDEN_SERVICIO: 'Orden de servicio', NOTA_PEDIDO: 'Nota de pedido' };
 const ROL_N = { SOLICITANTE: 'Solicitante', FISCAL: 'Fiscal', EMPRESA: 'Empresa', ADMIN: 'Administración' };
 const CUMP_N = { EN_PLAZO: 'En plazo', FUERA_DE_PLAZO: 'Fuera de plazo' };
-const CIERRE_N = { CONFORME: 'Conforme del solicitante', AUTOMATICO: 'Automático (sin objeciones)', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida' };
+const CIERRE_N = { CONFORME: 'Aprobado por el fiscal', AUTOMATICO: 'Automático (sin revisión del fiscal)', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida' };
 const SPIN = '<div class="spin"></div>';
 
 /* ---------- utilidades ---------- */
@@ -220,13 +223,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
 function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 function val(s) { const e = $(s); return e ? e.value.trim() : ''; }
 function mesActual() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
-function fh(ms) { if (!ms) return '—'; const d = new Date(ms); return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); }
+function fh(ms) { if (!ms) return '—'; const d = new Date(ms); return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); }
 function dur(min) { min = Math.abs(Math.round(min)); if (min < 60) return min + ' min'; const h = Math.floor(min / 60), m = min % 60; if (h < 48) return h + ' h' + (m ? ' ' + m + ' min' : ''); return Math.round(h / 24) + ' días'; }
 function reloj(s) {
   if (!['ABIERTO', 'EN_CURSO'].includes(s.estado) || !s.venc) return '';
   const diff = (s.venc - Date.now()) / 60000;
   return diff >= 0 ? '<span class="rel ok">Vence en ' + dur(diff) + '</span>' : '<span class="rel mal">Vencido hace ' + dur(diff) + '</span>';
 }
+const EST_SOL = { ABIERTO: ['Enviada', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Terminada', 'b-ver'], CERRADO: ['Terminada', 'b-ver'], ANULADO: ['Anulada', 'b-gris'] };
+function esSolicitante() { return S.ini && S.ini.user.rol === 'SOLICITANTE'; }
+function estadoVisible(s) { return (esSolicitante() ? EST_SOL[s.estado] : EST[s.estado]) || [s.estado, '']; }
 function primerNombre(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
 function efectorVisible() { const e = (S.ini && S.ini.efectores) || []; return e.length === 1 ? e[0] : 'DGRFISS'; }
 const store = {
@@ -308,7 +314,7 @@ function vLogin(msg) {
     <label for="lem">Mail</label><input id="lem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar">
     <label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="••••••">
     <button class="btn cta" id="lbtn">Ingresar</button><p class="err" id="lerr">${esc(msg || '')}</p>
-    <p class="ayuda">¿No tenés PIN o te lo olvidaste? Pedíselo a la administración de la DGRFISS.</p></div></main>`;
+    <button class="btn sec" onclick="vPedirPin(val('#lem'))">No tengo PIN / Me lo olvidé</button></div></main>`;
   const go = async () => {
     const b = $('#lbtn'); b.disabled = true; $('#lerr').textContent = '';
     try {
@@ -321,6 +327,33 @@ function vLogin(msg) {
   };
   $('#lbtn').onclick = go;
   $('#lpin').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+function vPedirPin(mailPrevio) {
+  S.pantalla = 'login';
+  app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
+    <h1>Pedir mi PIN</h1>
+    <p class="ayuda">Escribí el mail con el que estás registrado. Si está habilitado, te mandamos un PIN nuevo a ese mismo mail.</p>
+    <label for="pem">Mail</label><input id="pem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar" value="${esc(mailPrevio || '')}">
+    <button class="btn cta" id="pbtn">Enviarme el PIN</button><p class="err" id="perr"></p>
+    <button class="btn sec" onclick="vLogin()">Volver al ingreso</button></div></main>`;
+  const go = async () => {
+    const b = $('#pbtn'), m = val('#pem');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { $('#perr').textContent = 'Escribí un mail válido.'; return; }
+    b.disabled = true; $('#perr').textContent = '';
+    try {
+      const r = await run('pedirPin', m);
+      S.mailPin = m;
+      if (!r.ok) throw new Error(r.error);
+      app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
+        <h1>Revisá tu correo</h1>
+        <p>Si <b>${esc(m)}</b> está habilitado, en unos minutos te llega un mail con tu PIN nuevo.</p>
+        <p class="ayuda">Revisá también la carpeta de correo no deseado. Si no te llega, pedile a la administración de la DGRFISS que revise tu alta.</p>
+        <button class="btn cta" onclick="vLogin();$('#lem').value=S.mailPin||''">Ir al ingreso</button></div></main>`;
+    } catch (e) { $('#perr').textContent = e.message === 'TIMEOUT' ? 'El servidor tardó demasiado. Probá de nuevo.' : e.message; b.disabled = false; }
+  };
+  $('#pbtn').onclick = go;
+  $('#pem').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
 async function salir() {
@@ -337,33 +370,70 @@ function vHome() {
     ['ORDEN_SERVICIO', 'Orden de servicio', 'Instrucción formal del fiscal a la empresa'],
     ['NOTA_PEDIDO', 'Nota de pedido', 'Pedido formal de la empresa al fiscal']
   ].filter(b => i.puedeCrear.includes(b[0]));
-  const tabs = [['pend', 'Pendientes'], ['hist', 'Historial']];
-  if (['FISCAL', 'ADMIN'].includes(i.user.rol)) tabs.push(['tab', 'Tablero']);
+  const tabs = tabsRol();
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
   pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}. ¿Qué querés gestionar hoy?</h1>
     <div class="menu">${btns.map(b => `<button class="mbtn" onclick="vNuevo('${b[0]}')"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>
-    <nav class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t[0] ? 'on' : ''}" onclick="cambiarTab('${t[0]}')">${t[1]}</button>`).join('')}</nav>
+    <h2 style="margin-bottom:8px">${esc(tituloListas())}</h2>
+    <nav class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t[0] ? 'on' : ''}" onclick="cambiarTab('${t[0]}')">${t[1]}<span class="cnt" id="cnt-${t[0]}"></span></button>`).join('')}</nav>
     <div id="cont"></div>`);
   cargarTab();
 }
 function cambiarTab(t) { S.tab = t; vHome(); }
 
+/* ---------- listas según el rol ---------- */
+function tabsRol() {
+  const r = S.ini.user.rol;
+  if (r === 'SOLICITANTE') return [['curso', 'En curso'], ['term', 'Terminadas']];
+  if (r === 'EMPRESA') return [['hacer', 'Por hacer'], ['espera', 'En revisión'], ['term', 'Terminadas']];
+  return [['pend', 'Pendientes'], ['rev', 'Para revisar'], ['venc', 'Vencidas'], ['term', 'Terminadas'], ['tab', 'Tablero']];
+}
+function tituloListas() {
+  const r = S.ini.user.rol;
+  return r === 'SOLICITANTE' ? 'Mis solicitudes' : r === 'EMPRESA' ? 'Mis tareas' : r === 'FISCAL' ? 'Solicitudes de mis edificios' : 'Todas las solicitudes';
+}
+function vencida(s) { return ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.venc && s.venc < Date.now(); }
+const FILTRO_TAB = {
+  curso: s => ['ABIERTO', 'EN_CURSO'].includes(s.estado),
+  hacer: s => ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.tipo !== 'NOTA_PEDIDO',
+  espera: s => ['RESUELTO', 'RESPONDIDO'].includes(s.estado) || (s.tipo === 'NOTA_PEDIDO' && s.estado === 'ABIERTO'),
+  pend: s => !vencida(s) && !['RESUELTO', 'RESPONDIDO'].includes(s.estado),
+  rev: s => ['RESUELTO', 'RESPONDIDO'].includes(s.estado),
+  venc: s => vencida(s)
+};
+const VACIO_TAB = {
+  curso: 'No tenés solicitudes en curso.', hacer: 'No hay tareas por hacer.', espera: 'No hay nada en espera.',
+  pend: 'No hay nada pendiente.', rev: 'No hay nada para revisar.', venc: 'No hay solicitudes vencidas.', term: 'No hay solicitudes terminadas en este mes.'
+};
+function actualizarConteos(todas) {
+  Object.keys(FILTRO_TAB).forEach(k => {
+    const el = document.getElementById('cnt-' + k); if (!el) return;
+    const n = todas.filter(FILTRO_TAB[k]).length;
+    el.textContent = n ? n : ''; el.className = 'cnt' + (n ? ' on' : '') + ((k === 'venc' || k === 'rev') && n ? ' mal' : '');
+  });
+}
 async function cargarTab(silencioso) {
   const c = $('#cont'); if (!c) return;
   if (S.tab === 'tab') return vTablero();
+  const term = S.tab === 'term';
   if (!silencioso) {
-    c.innerHTML = (S.tab === 'hist' ? `<div class="filtros"><input type="month" id="mes" value="${S.mes}"></div>` : '') + `<div id="lista">${SPIN}</div>`;
-    if (S.tab === 'hist') $('#mes').onchange = e => { S.mes = e.target.value || mesActual(); cargarTab(); };
+    c.innerHTML = (term ? `<div class="filtros"><input type="month" id="mes" value="${S.mes}"></div>` : '') + `<div id="lista">${SPIN}</div>`;
+    if (term) $('#mes').onchange = e => { S.mes = e.target.value || mesActual(); cargarTab(); };
   }
-  try { S.lista = await call('listar', { vista: S.tab, mes: S.mes }); pintarLista(); }
-  catch (e) { const l = $('#lista'); if (l) l.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
+  try {
+    const data = await call('listar', { vista: term ? 'hist' : 'pend', mes: S.mes });
+    if (term) S.lista = data.filter(s => (esSolicitante() ? ['RESUELTO', 'CERRADO', 'ANULADO'] : ['CERRADO', 'ANULADO']).includes(s.estado));
+    else { S.lista = data.filter(FILTRO_TAB[S.tab] || (() => true)); actualizarConteos(data); }
+    pintarLista();
+  } catch (e) { const l = $('#lista'); if (l) l.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
 }
 function pintarLista() {
   const l = $('#lista'); if (!l) return;
-  if (!S.lista.length) { l.innerHTML = `<p class="vacio">${S.tab === 'pend' ? 'No hay nada pendiente.' : 'No hay solicitudes en este mes.'}</p>`; return; }
+  if (!S.lista.length) { l.innerHTML = `<p class="vacio">${VACIO_TAB[S.tab] || 'No hay solicitudes.'}</p>`; return; }
   l.innerHTML = S.lista.map(card).join('');
 }
 function card(s) {
-  const e = EST[s.estado] || [s.estado, ''];
+  const e = estadoVisible(s);
   const titulo = s.tipo === 'RECLAMO' ? s.categoria : s.asunto;
   return `<div class="card ${s.urgente ? 'urg' : ''}" onclick="vDetalle('${esc(s.id)}')">
     <div class="c1"><b>${esc(s.id)}</b><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''}</div>
@@ -589,27 +659,28 @@ async function vDetalle(id) {
 }
 function pintarDetalle() {
   const { s, acciones, historial } = S.det;
-  const e = EST[s.estado] || [s.estado, ''];
+  const e = estadoVisible(s), sol = esSolicitante();
   const filas = [['Tipo', TIPO_N[s.tipo]], ['Efector', s.efector]];
   if (s.sector) filas.push(['Sector', s.sector + (s.tipoArea ? ' · Área ' + s.tipoArea : '') + (s.asistencial ? ' · ' + (s.asistencial === 'SI' ? 'asistencial' : 'no asistencial') : '')]);
   if (s.tipo === 'RECLAMO') filas.push(['Problema', s.categoria + (s.urgente ? ' (urgente)' : '')]); else filas.push(['Asunto', s.asunto]);
   if (s.descripcion) filas.push(['Detalle', s.descripcion]);
   filas.push(['Cargado', fh(s.alta) + ' · ' + s.creadoNombre]);
-  filas.push(['Plazo', dur(s.plazoMin) + ' · vence ' + fh(s.venc)]);
-  if (s.tomadoTs) filas.push(['Tomado', fh(s.tomadoTs) + ' · ' + s.tomadoPor]);
-  if (s.resueltoTs) filas.push([s.tipo === 'RECLAMO' ? 'Resuelto' : 'Respondido', fh(s.resueltoTs) + ' · ' + s.resueltoPor]);
+  if (!sol) filas.push(['Plazo', dur(s.plazoMin) + ' · vence ' + fh(s.venc)]);
+  if (s.tomadoTs && !sol) filas.push(['Tomado', fh(s.tomadoTs) + ' · ' + s.tomadoPor]);
+  if (s.resueltoTs) filas.push([s.tipo === 'RECLAMO' ? (sol ? 'Terminada' : 'Resuelto') : 'Respondido', fh(s.resueltoTs) + (sol ? '' : ' · ' + s.resueltoPor)]);
   if (s.comentario) filas.push([s.tipo === 'RECLAMO' ? 'Comentario' : 'Respuesta', s.comentario]);
-  if (s.cumplimiento) filas.push(['Cumplimiento', CUMP_N[s.cumplimiento] || s.cumplimiento]);
-  if (s.cierreTipo) filas.push(['Cierre', (CIERRE_N[s.cierreTipo] || s.cierreTipo) + (s.conformidadTs ? ' · ' + fh(s.conformidadTs) : '')]);
-  if (s.obsFiscal) filas.push(['Obs. fiscal', s.obsFiscal]);
+  if (sol) { /* el solicitante ve lo básico */ }
+  else if (s.cumplimiento) filas.push(['Cumplimiento', CUMP_N[s.cumplimiento] || s.cumplimiento]);
+  if (s.cierreTipo && !sol) filas.push(['Cierre', (CIERRE_N[s.cierreTipo] || s.cierreTipo) + (s.conformidadTs ? ' · ' + fh(s.conformidadTs) : '')]);
+  if (s.obsFiscal && !sol) filas.push(['Obs. fiscal', s.obsFiscal]);
   const fotos = (s.fotoAntes || s.fotoDespues) ? `<div class="fotos">
     <figure id="fa">${s.fotoAntes ? SPIN : 'Sin foto'}<figcaption>Antes</figcaption></figure>
     <figure id="fd">${s.fotoDespues ? SPIN : 'Sin foto'}<figcaption>${s.tipo === 'RECLAMO' ? 'Después' : 'Respuesta'}</figcaption></figure></div>` : '';
   $('#det').innerHTML = `<div class="panel">
-    <div class="c1"><h2 style="margin:0 8px 0 0">${esc(s.id)}</h2><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''} ${reloj(s)}</div>
+    <div class="c1"><h2 style="margin:0 8px 0 0">${esc(s.id)}</h2><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''} ${sol ? '' : reloj(s)}</div>
     <dl class="dl">${filas.map(f => `<dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>${fotos}</div>
     ${acciones.length ? `<div class="panel" id="acc">${botonesAccion(acciones, s)}</div>` : ''}
-    <div class="panel"><h3 style="margin-top:0">Historial</h3><div class="hist">${historial.map(h => `<div><b>${fh(h.fecha)} · ${esc(h.accion.replace(/_/g, ' '))}</b><br>${esc(h.detalle)} <small>${esc(h.email)}</small></div>`).join('') || 'Sin movimientos'}</div></div>`;
+    ${sol ? '' : `<div class="panel"><h3 style="margin-top:0">Historial</h3><div class="hist">${historial.map(h => `<div><b>${fh(h.fecha)} · ${esc(h.accion.replace(/_/g, ' '))}</b><br>${esc(h.detalle)} <small>${esc(h.email)}</small></div>`).join('') || 'Sin movimientos'}</div></div>`}`;
   if (s.fotoAntes) cargarFoto(s.fotoAntes, '#fa', 'Antes');
   if (s.fotoDespues) cargarFoto(s.fotoDespues, '#fd', s.tipo === 'RECLAMO' ? 'Después' : 'Respuesta');
 }
@@ -622,13 +693,16 @@ async function cargarFoto(fileId, sel, cap) {
 function zoom(src) { $('#zoomImg').src = src; $('#zoom').style.display = 'flex'; }
 
 function botonesAccion(acc, s) {
-  const b = [];
-  if (acc.includes('TOMAR')) b.push(`<button class="btn sec" onclick="accionSimple('tomar')">Voy en camino (tomar)</button>`);
-  if (acc.includes('RESOLVER')) b.push(`<button class="btn cta" onclick="formResolver()">Marcar resuelto con foto</button>`);
-  if (acc.includes('RESPONDER')) b.push(`<button class="btn cta" onclick="formResponder()">Responder</button>`);
-  if (acc.includes('CONFORMIDAD')) b.push(`<p style="margin:0 0 4px;font-weight:700">¿Quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">Sí, conforme</button><button class="btn no" onclick="formNoConforme()">No quedó bien</button></div>`);
-  if (acc.includes('CIERRE_FISCAL')) b.push(`<button class="btn sec" onclick="formCierreFiscal()">${s.tipo === 'ORDEN_SERVICIO' ? 'Cerrar / anular orden' : 'Cierre del fiscal'}</button>`);
-  return `<h3 style="margin-top:0">Acciones</h3>${b.join('')}<div id="accForm"></div>`;
+  const emp = [], fis = [], sol = [];
+  if (acc.includes('TOMAR')) emp.push(`<button class="btn sec" onclick="accionSimple('tomar')">Voy en camino (tomar)</button>`);
+  if (acc.includes('RESOLVER')) emp.push(`<button class="btn cta" onclick="formResolver()">Marcar resuelto con foto</button>`);
+  if (acc.includes('RESPONDER')) (s.tipo === 'NOTA_PEDIDO' ? fis : emp).push(`<button class="btn cta" onclick="formResponder()">Responder</button>`);
+  if (acc.includes('CONFORMIDAD')) fis.push(`<p style="margin:0 0 4px;font-weight:700">Revisión: ¿quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">Aprobar</button><button class="btn no" onclick="formNoConforme()">No quedó bien</button></div>`);
+  if (acc.includes('CIERRE_FISCAL')) fis.push(`<button class="btn sec" onclick="formCierreFiscal()">${s.tipo === 'ORDEN_SERVICIO' ? 'Cerrar / anular orden' : 'Cierre del fiscal'}</button>`);
+  const admin = S.ini.user.rol === 'ADMIN';
+  const bloque = (t, arr) => arr.length ? (admin ? `<div class="grupo-t" style="margin-top:14px">${t}</div>` : '') + arr.join('') : '';
+  return `<h3 style="margin-top:0">Acciones</h3>${admin ? '<p class="ayuda" style="margin-top:-4px">Como administración podés actuar en nombre de cualquier rol. Queda registrado con tu nombre.</p>' : ''}
+    ${bloque('Como empresa', emp)}${bloque('Como fiscal', fis)}<div id="accForm"></div>`;
 }
 async function accionSimple(accion, extra) {
   ocupado(true);
@@ -665,7 +739,7 @@ function responder() {
 }
 function conformidad(ok, com) { accionSimple('conformidad', { conforme: ok, comentario: com || '' }); }
 function formNoConforme() {
-  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="500"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Reabrir solicitud</button>`;
+  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="500"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Reabrir (vuelve a la empresa)</button>`;
 }
 function formCierreFiscal() {
   const s = S.det.s;
@@ -743,7 +817,7 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
 
 /* ---------- refresco automático ---------- */
 setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'tab') pintarLista(); }, 30000);
-setInterval(() => { if (S.pantalla === 'home' && S.tab === 'pend' && S.token) cargarTab(true); }, 90000);
+setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'tab' && S.token) cargarTab(true); }, 90000);
 
 boot();
 </script>
