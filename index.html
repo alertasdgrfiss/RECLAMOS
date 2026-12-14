@@ -560,7 +560,7 @@ function pintarPaso() {
     const x = S.ini.sectores.find(s => s.id === f.sectorId), k = S.ini.categorias.find(c => c.cod === f.categoria);
     cuerpo = `<div class="resumen"><div><span>Edificio</span><b>${esc(f.ef)}</b></div><div><span>Lugar</span><b>${esc(x ? x.nombre : '')}</b></div>
       <div><span>Qué pasa</span><b>${esc(k ? k.nombre : '')}</b></div>${f.desc ? `<div><span>Detalle</span><b>${esc(f.desc)}</b></div>` : ''}</div>
-      <label>Foto (opcional)</label><p class="ayuda" style="margin-top:0">Si podés, sacá una foto del lugar. Sirve para que la empresa lo encuentre rápido.</p><div id="fFoto"></div>`;
+      <label>Foto del lugar (obligatoria)</label><p class="ayuda" style="margin-top:0">Sacá una foto con la cámara de lo que hay que limpiar. Sin foto no se puede enviar la solicitud.</p><div id="fFoto"></div>`;
   }
   pantalla(true, `<h1 class="tit">Solicitud de limpieza</h1>
     <div class="pasos"><div class="pasos-t">Paso ${f.paso + 1} de ${n}</div><div class="barra"><span style="width:${(f.paso + 1) / n * 100}%"></span></div></div>
@@ -619,6 +619,7 @@ function pintarSecLista() {
 }
 async function enviarSolicitud() {
   const f = S.form;
+  if (!f.foto) return toast('Tenés que sacar una foto para completar la solicitud', true);
   const b = $('#pSig'); b.disabled = true; ocupado(true);
   try {
     const r = await call('crear', { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion: f.desc, foto: f.foto });
