@@ -108,6 +108,10 @@
   .contexto{margin:-6px 0 12px;font-size:14px;color:var(--tx2);font-weight:500}
   .opciones{display:grid;gap:10px}
   .opc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--bl);border:2px solid var(--bo);border-radius:14px;padding:14px 16px;font:inherit;color:var(--az);cursor:pointer}
+  .norma{padding:10px 0;border-top:1px solid var(--bo)}.norma:first-of-type{border-top:0}.norma b{display:block;margin-bottom:6px}.norma small{color:var(--tx2)}
+  .norma-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:14px;margin-bottom:4px}.norma-g span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--tx2)}
+  @media(max-width:560px){.norma-g{grid-template-columns:1fr}}
+  .opc .emo{font-size:26px;line-height:1;flex:none}
   .opc .opc-t{flex:1;font-weight:700;font-size:17px;line-height:1.25}
   .opc .opc-t small{display:block;font-weight:400;font-size:13px;color:var(--tx2);margin-top:3px}
   .opc.on{background:var(--cy);border-color:var(--az)}
@@ -247,6 +251,9 @@ function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '
 function val(s) { const e = $(s); return e ? e.value.trim() : ''; }
 function mesActual() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 function fh(ms) { if (!ms) return '—'; const d = new Date(ms); return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); }
+function grupoEf(ef) { const t = ((S.ini && S.ini.tiposEf) || {})[ef] || ''; return t === 'HOSPITAL' ? 'H' : (t === 'SEDE' || !t) ? 'SEDE' : 'C'; }
+function catsPara(ef) { const g = grupoEf(ef); return S.ini.categorias.filter(k => !k.aplica || k.aplica.includes(g)); }
+function plz(k, x) { if (!x) return k.pn; const c = grupoEf(x.ef) === 'C'; return x.asis ? (c ? k.ca : k.pa) : (c ? k.cn : k.pn); }
 function dur(min) { min = Math.abs(Math.round(min)); if (min < 60) return min + ' min'; const h = Math.floor(min / 60), m = min % 60; if (h < 48) return h + ' h' + (m ? ' ' + m + ' min' : ''); return Math.round(h / 24) + ' días'; }
 function reloj(s) {
   if (!['ABIERTO', 'EN_CURSO'].includes(s.estado) || !s.venc) return '';
@@ -411,7 +418,7 @@ function tabsRol() {
   const r = S.ini.user.rol;
   if (r === 'SOLICITANTE') return [['curso', 'En curso'], ['term', 'Terminadas']];
   if (r === 'EMPRESA') return [['hacer', 'Por hacer'], ['espera', 'Finalizadas'], ['term', 'Cerradas']];
-  return [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero']];
+  return [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero'], ['norma', 'Pliego']];
 }
 function tituloListas() {
   const r = S.ini.user.rol;
@@ -441,6 +448,7 @@ function actualizarConteos(todas, incs) {
 async function cargarTab(silencioso) {
   const c = $('#cont'); if (!c) return;
   if (S.tab === 'tab') return vTablero();
+  if (S.tab === 'norma') return vNormativa();
   const term = S.tab === 'term';
   if (!silencioso) {
     c.innerHTML = (term ? `<div class="filtros"><input type="month" id="mes" value="${S.mes}"></div>` : '') + `<div id="lista">${SPIN}</div>`;
@@ -533,10 +541,10 @@ function pintarPaso() {
     cuerpo = `<p class="contexto">${esc(f.ef)}</p><input id="bs" type="text" placeholder="Buscar, ej: guardia, baños, 2° piso" autocomplete="off"><div id="secLista"></div>`;
   } else if (p === 'que') {
     const x = S.ini.sectores.find(s => s.id === f.sectorId);
-    cuerpo = `<p class="contexto">${esc(x ? x.nombre : '')} · ${esc(f.ef)}</p><div class="opciones">${S.ini.categorias.map(k => {
+    cuerpo = `<p class="contexto">${esc(x ? x.nombre : '')} · ${esc(f.ef)}</p><div class="opciones">${catsPara(f.ef).map(k => {
       const on = f.categoria === k.cod;
-      return `<button class="opc ${k.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(k.cod)}"><span class="opc-t">${esc(k.nombre)}${k.desc ? `<small>${esc(k.desc)}</small>` : ''}</span><span class="chip ${k.urg ? 'chip-rojo' : ''}">${dur(x && x.asis ? k.pa : k.pn)}</span>${on ? IC_CHECK : ''}</button>`;
-    }).join('')}</div>
+      return `<button class="opc ${k.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(k.cod)}">${k.emoji ? `<span class="emo" aria-hidden="true">${esc(k.emoji)}</span>` : ''}<span class="opc-t">${esc(k.nombre)}${k.desc ? `<small>${esc(k.desc)}</small>` : ''}</span><span class="chip ${k.urg ? 'chip-rojo' : ''}">${dur(plz(k, x))}</span>${on ? IC_CHECK : ''}</button>`;
+    }).join('')}</div>${grupoEf(f.ef) === 'C' ? '<p class="ayuda">El plazo corre en el horario de atención del establecimiento.</p>' : ''}
       <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="1000" placeholder="Ej: derrame frente a la cama 4">${esc(f.desc)}</textarea>`;
   } else {
     const x = S.ini.sectores.find(s => s.id === f.sectorId), k = S.ini.categorias.find(c => c.cod === f.categoria);
@@ -619,8 +627,8 @@ function pintarSel() {
 function pintarCats() {
   const c = $('#cats'); if (!c) return;
   const x = S.ini.sectores.find(s => s.id === S.form.sectorId);
-  c.innerHTML = S.ini.categorias.map(k => {
-    const plazo = x ? 'Plazo: ' + dur(x.asis ? k.pa : k.pn) : dur(k.pa) + ' asistencial / ' + dur(k.pn) + ' no asistencial';
+  c.innerHTML = (x ? catsPara(x.ef) : S.ini.categorias).map(k => {
+    const plazo = x ? 'Plazo: ' + dur(plz(k, x)) : dur(k.pa) + ' asistencial / ' + dur(k.pn) + ' no asistencial';
     return `<button type="button" class="cat ${k.urg ? 'urg' : ''} ${S.form.categoria === k.cod ? 'on' : ''}" onclick="S.form.categoria='${esc(k.cod)}';pintarCats()"><b>${esc(k.nombre)}</b><small>${esc(k.desc)}${k.desc ? ' · ' : ''}${plazo}</small></button>`;
   }).join('');
 }
@@ -730,7 +738,7 @@ function pintarDetalle() {
   filas.push(['Cargado', fh(s.alta) + ' · ' + s.creadoNombre]);
   if (s.reaperturas && !sol) filas.push(['Reaperturas', String(s.reaperturas)]);
   if (s.emisionTs) filas.push(['Emitida', fh(s.emisionTs)]);
-  if (s.folio) filas.push(['Libro de Órdenes', 'Notificada · Folio ' + s.folio]);
+  if (s.folio) filas.push(['Libro', 'Notificada · Folio ' + s.folio]);
   if (!sol) filas.push(['Plazo', dur(s.plazoMin) + ' · vence ' + fh(s.venc)]);
   if (s.tomadoTs && !sol) filas.push(['Tomado', fh(s.tomadoTs) + ' · ' + s.tomadoPor]);
   if (s.resueltoTs) filas.push([s.tipo === 'RECLAMO' ? (sol ? 'Terminada' : 'Resuelto') : 'Respondido', fh(s.resueltoTs) + (sol ? '' : ' · ' + s.resueltoPor)]);
@@ -772,7 +780,7 @@ function botonesAccion(acc, s) {
     const bot = `<p style="margin:0 0 4px;font-weight:700">¿Quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">👍 Quedó bien</button><button class="btn no" onclick="formNoConforme()">👎 Quedó mal</button></div>`;
     (yoCreador && !esFiscal() ? sol : fis).push(bot);
   }
-  if (acc.includes('EMITIR_OS')) fis.push(`<p class="ayuda" style="margin:0 0 4px">Al emitir se le asigna el número correlativo del Libro de Órdenes y se notifica a la empresa.</p><button class="btn cta" onclick="emitirOS()">Emitir OS</button>`);
+  if (acc.includes('EMITIR_OS')) fis.push(`<p class="ayuda" style="margin:0 0 4px">Al emitir se le asigna el número correlativo y se notifica a la empresa. Después se asienta en el Libro (LO en hospitales, LNP en CeSAC).</p><button class="btn cta" onclick="emitirOS()">Emitir OS</button>`);
   if (acc.includes('FOLIO')) fis.push(`<button class="btn sec" onclick="formFolio()">Cargar folio firmado del Libro</button>`);
   if (acc.includes('CIERRE_FISCAL')) fis.push(`<button class="btn sec" onclick="formCierreFiscal()">${s.tipo === 'ORDEN_SERVICIO' ? (s.estado === 'PRE_OS' ? 'Anular pre-OS' : 'Cerrar / anular orden') : 'Cierre del fiscal'}</button>`);
   const admin = S.ini.user.rol === 'ADMIN';
@@ -787,10 +795,10 @@ async function emitirOS() {
 }
 function formFolio() {
   S.folio = { foto: null, ts: 0 };
-  $('#accForm').innerHTML = `<label for="fNum">N° de folio del Libro de Órdenes</label><input id="fNum" type="text" maxlength="30">
+  $('#accForm').innerHTML = `<label for="fNum">N° de folio del Libro</label><input id="fNum" type="text" maxlength="30">
     <label>Foto del folio firmado</label><div id="fFolio"></div>
     <button class="btn cta" onclick="enviarFolio()">Marcar notificada en Libro</button>`;
-  bloqueFoto('#fFolio', S.folio, true, 'Foto del folio firmado', () => S.det.s.id + ' · Libro de Órdenes');
+  bloqueFoto('#fFolio', S.folio, true, 'Foto del folio firmado', () => S.det.s.id + ' · Libro');
 }
 async function enviarFolio() {
   if (!val('#fNum')) return toast('Escribí el número de folio', true);
@@ -874,19 +882,32 @@ async function imprimirOS(id) {
         ['Ticket vinculado', t ? '#' + t.id : '—'], ['Fecha de emisión', fh(os.emisionTs)]])}</div>` +
       (t ? `<div class="pr-sec"><h4>1) Detalle</h4>${filasPr([['Sector', t.sector + (t.tipoArea ? ' · Área ' + t.tipoArea.toLowerCase() : '') + (t.asistencial ? ' · ' + (t.asistencial === 'SI' ? 'asistencial' : 'no asistencial') : '')],
         ['Motivo', t.categoria], ['Detalle', t.descripcion], ['Solicitante', t.creadoNombre]])}</div>
-      <div class="pr-sec"><h4>2) Trazabilidad horaria</h4>${filasPr([['Apertura / notificación', fh(t.alta)], ['Plazo máximo (Art. 7.5 PET)', dur(t.plazoMin)], ['Vencimiento', fh(t.venc)],
+      <div class="pr-sec"><h4>2) Trazabilidad horaria</h4>${filasPr([['Apertura / notificación', fh(t.alta)], ['Plazo máximo (Art. ' + (t.articulo || '7.5') + ' PET)', dur(t.plazoMin)], ['Vencimiento', fh(t.venc)],
         ['Estado al vencimiento', t.resueltoTs && t.resueltoTs <= t.venc ? 'Cumplido en término' : 'Sin cierre al vencimiento'], ['Cierre de la empresa', t.resueltoTs ? fh(t.resueltoTs) + ' · ' + t.resueltoPor : 'Sin cierre'],
         ['Demora', demora > 0 ? dur(demora) : '—'], ['Reaperturas', String(t.reaperturas || 0)]])}</div>` :
       `<div class="pr-sec"><h4>1) Detalle</h4>${filasPr([['Asunto', os.asunto], ['Sector', os.sector], ['Detalle', os.descripcion]])}</div>`) +
-      `<div class="pr-sec"><h4>${t ? '3' : '2'}) Encuadre</h4>${filasPr([['Norma', 'Art. 7.5 PET – Pliego de Limpieza 2026'], ['Encuadre', inc ? inc.inciso : '—'],
+      `<div class="pr-sec"><h4>${t ? '3' : '2'}) Encuadre</h4>${filasPr([['Norma', 'Art. ' + ((t && t.articulo) || '7.5') + ' PET' + (ef.tipo && ef.tipo !== 'HOSPITAL' && ef.tipo !== 'SEDE' ? ' CeSAC/extrahospitalarios' : '') + ' y Art. 53 PBCP – Limpieza 2026'], ['Penalidad (Art. 53 PBCP)', inc ? inc.inciso : '—'],
         ['Calificación', inc ? 'Falta ' + inc.gravedad.toLowerCase() + ' – ' + inc.regla : '—'], ['Reincidencia', d.incumplimientosMes ? d.incumplimientosMes + ' incumplimiento(s) en el mes' : '—']])}</div>` +
       (t ? `<div class="pr-sec"><h4>4) Registro fotográfico</h4><div class="pr-fotos"><div>${fa ? `<img src="${fa}" alt="">` : 'Sin foto'}<br>Apertura</div><div>${fd ? `<img src="${fd}" alt="">` : 'Sin foto'}<br>Cierre</div></div></div>` : '') +
       `<div class="pr-sec"><h4>${t ? '5' : '3'}) Intimación</h4><p style="margin:0">Se intima a la contratista a regularizar la situación descripta y a dar respuesta por escrito dentro de las ${hsOS} horas de notificada la presente.
-        Se le recuerda que la falta de notificación de esta Orden de Servicio en el Libro de Órdenes dentro de las 24 horas de emitida hace correr la penalidad del inciso s (0,20% por día de demora).</p>
+        Se le recuerda que la falta de notificación de esta Orden de Servicio en el ${esc(ef.libro || 'Libro de Órdenes')} dentro de las 24 horas de emitida hace correr la penalidad del inciso s (0,20% por día de demora).
+        La contratista podrá presentar su descargo dentro de los ${d.diasDescargo || 5} días hábiles de notificada (Art. 53 PBCP).</p>
         ${os.descripcion && t ? `<p style="margin:6px 0 0"><b>Observaciones:</b> ${esc(os.descripcion)}</p>` : ''}</div>
       <div class="pr-firmas"><div>Fiscalización<br>Firma y aclaración</div><div>Contratista – Representante Técnico<br>Firma, aclaración y fecha</div></div>`;
     await imprimirYEsperar();
   } catch (e) { toast(e.message, true); } finally { ocupado(false); }
+}
+/* ---------- pliego (normativa de consulta) ---------- */
+async function vNormativa() {
+  const c = $('#cont');
+  c.innerHTML = SPIN;
+  try {
+    if (!S.norma) S.norma = await call('normativa', {});
+    const temas = [...new Set(S.norma.map(r => r.tema))];
+    c.innerHTML = `<p class="ayuda" style="margin-top:0">Reglas tomadas del Manual de Limpieza (MPLES), los Pliegos de Especificaciones Técnicas y los Pliegos de Bases y Condiciones Particulares de hospitales y CeSAC. Se editan en la hoja NORMATIVA.</p>` +
+      temas.map(t => `<div class="panel"><h2>${esc(t)}</h2>${S.norma.filter(r => r.tema === t).map(r => `<div class="norma"><b>${esc(r.regla)}</b>
+        <div class="norma-g"><div><span>Hospitales</span>${esc(r.h)}</div><div><span>CeSAC y extrahospitalarios</span>${esc(r.c)}</div></div><small>${esc(r.fuente)}</small></div>`).join('')}</div>`).join('');
+  } catch (e) { c.innerHTML = `<p class="ayuda">${esc(e.message)}</p>`; }
 }
 function imprimirReporte() {
   const tb = $('#tb'); if (!tb) return;
@@ -969,8 +990,8 @@ async function instalar() {
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 /* ---------- refresco automático ---------- */
-setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'tab') pintarLista(); }, 30000);
-setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'tab' && S.token) cargarTab(true); }, 90000);
+setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'tab' && S.tab !== 'norma') pintarLista(); }, 30000);
+setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'tab' && S.tab !== 'norma' && S.token) cargarTab(true); }, 90000);
 
 boot();
 </script>
