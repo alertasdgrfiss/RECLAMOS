@@ -238,7 +238,7 @@ let ID_INICIAL = '';
 const S = { token: null, ini: null, tab: 'pend', lista: [], mes: mesActual(), tef: '', form: null, det: null, pantalla: 'home' };
 const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Finalizado · espera validación', 'b-ver'], REVISION_FISCAL: ['Para validar (fiscal)', 'b-rojo'], RESPONDIDO: ['Respondida', 'b-ver'], PRE_OS: ['Pre-OS · falta emitir', 'b-am'], CERRADO: ['Cerrado', 'b-gris'], ANULADO: ['Anulado', 'b-gris'] };
 const TIPO_N = { RECLAMO: 'Solicitud de limpieza', ORDEN_SERVICIO: 'Orden de servicio', NOTA_PEDIDO: 'Nota de pedido' };
-const ROL_N = { SOLICITANTE: 'Solicitante', FISCAL: 'Fiscal', EMPRESA: 'Empresa', ADMIN: 'Administración' };
+const ROL_N = { SOLICITANTE: 'Solicitante', FISCAL: 'Fiscal', EMPRESA: 'Empresa', OPERARIO: 'Operario/a de limpieza', ADMIN: 'Administración' };
 const CUMP_N = { EN_PLAZO: 'Cumplido en término', FUERA_DE_PLAZO: 'Fuera de término' };
 const CIERRE_N = { CONFORME: 'Conforme del solicitante', FISCAL_APROBO: 'Validado por el fiscal', AUTOMATICO: 'Automático', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida' };
 const SPIN = '<div class="spin"></div>';
@@ -403,7 +403,8 @@ function vHome() {
   ].filter(b => i.puedeCrear.includes(b[0]));
   const tabs = tabsRol();
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
-  pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}. ¿Qué querés gestionar hoy?</h1>
+  pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}.${btns.length ? ' ¿Qué querés gestionar hoy?' : ''}</h1>
+    ${btns.length ? '' : '<p class="ayuda" style="margin-top:-6px">Estas son tus tareas de limpieza. Al terminar cada una, entrá y tocá <b>Terminé</b>.</p>'}
     <div class="menu">${btns.map(b => `<button class="mbtn" onclick="vNuevo('${b[0]}')"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>
     <h2 style="margin-bottom:8px">${esc(tituloListas())}</h2>
     <nav class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t[0] ? 'on' : ''}" onclick="cambiarTab('${t[0]}')">${t[1]}<span class="cnt" id="cnt-${t[0]}"></span></button>`).join('')}</nav>
@@ -417,12 +418,12 @@ function esFiscal() { return ['FISCAL', 'ADMIN'].includes(S.ini.user.rol); }
 function tabsRol() {
   const r = S.ini.user.rol;
   if (r === 'SOLICITANTE') return [['curso', 'En curso'], ['term', 'Terminadas']];
-  if (r === 'EMPRESA') return [['hacer', 'Pendientes'], ['fin', 'Finalizadas'], ['venc', 'Vencidas']];
+  if (r === 'EMPRESA' || r === 'OPERARIO') return [['hacer', 'Pendientes'], ['fin', 'Finalizadas'], ['venc', 'Vencidas']];
   return [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero'], ['norma', 'Pliego']];
 }
 function tituloListas() {
   const r = S.ini.user.rol;
-  return r === 'SOLICITANTE' ? 'Mis solicitudes' : r === 'EMPRESA' ? 'Mis tareas' : r === 'FISCAL' ? 'Mis edificios' : 'Todos los edificios';
+  return r === 'SOLICITANTE' ? 'Mis solicitudes' : (r === 'EMPRESA' || r === 'OPERARIO') ? 'Mis tareas' : r === 'FISCAL' ? 'Mis edificios' : 'Todos los edificios';
 }
 function vencida(s) { return ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.venc && s.venc < Date.now(); }
 const FILTRO_TAB = {
@@ -468,7 +469,7 @@ async function cargarTab(silencioso) {
     else if (term) S.lista = data.filter(s => (esSolicitante() ? ['REVISION_FISCAL', 'CERRADO', 'ANULADO'] : ['CERRADO', 'ANULADO']).includes(s.estado));
     else {
       S.lista = data.filter(FILTRO_TAB[S.tab] || (() => true));
-      if (S.ini.user.rol === 'EMPRESA') S.lista.sort((a, b) => (b.urgente - a.urgente) || ((a.venc || 0) - (b.venc || 0)));
+      if (['EMPRESA', 'OPERARIO'].includes(S.ini.user.rol)) S.lista.sort((a, b) => (b.urgente - a.urgente) || ((a.venc || 0) - (b.venc || 0)));
       actualizarConteos(data, incs);
     }
     pintarLista();
@@ -519,7 +520,7 @@ function card(s) {
     <div class="c1"><b>${esc(idVisible(s))}</b><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''}</div>
     <div class="c2">${esc(titulo)}</div>
     <div class="c3">${esc(TIPO_N[s.tipo] || s.tipo)} · ${esc(s.sector ? caminoDe(s) : efCorto(s.efector))}</div>
-    <div class="c4"><span>${fh(s.alta)} · ${esc(s.creadoNombre)}</span>${reloj(s)}</div></div>`;
+    <div class="c4"><span>${fh(s.alta)} · ${esc(s.creadoNombre)}</span>${esSolicitante() ? '' : reloj(s)}</div></div>`;
 }
 
 /* ---------- nueva solicitud ---------- */
@@ -565,8 +566,8 @@ function pintarPaso() {
     const x = S.ini.sectores.find(s => s.id === f.sectorId);
     cuerpo = `<p class="contexto">${esc(x ? x.nombre : '')} · ${esc(f.ef)}</p><div class="opciones">${catsPara(f.ef).map(k => {
       const on = f.categoria === k.cod;
-      return `<button class="opc ${k.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(k.cod)}">${k.emoji ? `<span class="emo" aria-hidden="true">${esc(k.emoji)}</span>` : ''}<span class="opc-t">${esc(k.nombre)}${k.desc ? `<small>${esc(k.desc)}</small>` : ''}</span><span class="chip ${k.urg ? 'chip-rojo' : ''}">${dur(plz(k, x))}</span>${on ? IC_CHECK : ''}</button>`;
-    }).join('')}</div>${grupoEf(f.ef) === 'C' ? '<p class="ayuda">El plazo corre en el horario de atención del establecimiento.</p>' : ''}
+      return `<button class="opc ${k.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(k.cod)}">${k.emoji ? `<span class="emo" aria-hidden="true">${esc(k.emoji)}</span>` : ''}<span class="opc-t">${esc(k.nombre)}${k.desc ? `<small>${esc(k.desc)}</small>` : ''}</span>${esSolicitante() ? '' : `<span class="chip ${k.urg ? 'chip-rojo' : ''}">${dur(plz(k, x))}</span>`}${on ? IC_CHECK : ''}</button>`;
+    }).join('')}</div>${grupoEf(f.ef) === 'C' && !esSolicitante() ? '<p class="ayuda">El plazo corre en el horario de atención del establecimiento.</p>' : ''}
       ${String(f.sectorId).startsWith('GEN|') ? `<label for="desc">¿Dónde es exactamente? (obligatorio)</label><textarea id="desc" maxlength="1000" placeholder="Piso, sector, servicio u oficina. Ej: 2° piso, baño de mujeres junto al ascensor">${esc(f.desc)}</textarea>`
         : `<label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="1000" placeholder="Ej: derrame frente a la cama 4">${esc(f.desc)}</textarea>`}`;
   } else {
