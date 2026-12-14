@@ -417,7 +417,7 @@ function esFiscal() { return ['FISCAL', 'ADMIN'].includes(S.ini.user.rol); }
 function tabsRol() {
   const r = S.ini.user.rol;
   if (r === 'SOLICITANTE') return [['curso', 'En curso'], ['term', 'Terminadas']];
-  if (r === 'EMPRESA') return [['hacer', 'Por hacer'], ['espera', 'Finalizadas'], ['term', 'Cerradas']];
+  if (r === 'EMPRESA') return [['hacer', 'Pendientes'], ['fin', 'Finalizadas'], ['venc', 'Vencidas']];
   return [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero'], ['norma', 'Pliego']];
 }
 function tituloListas() {
@@ -427,17 +427,21 @@ function tituloListas() {
 function vencida(s) { return ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.venc && s.venc < Date.now(); }
 const FILTRO_TAB = {
   curso: s => ['ABIERTO', 'EN_CURSO', 'RESUELTO'].includes(s.estado),
-  hacer: s => ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.tipo !== 'NOTA_PEDIDO',
+  hacer: s => ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.tipo !== 'NOTA_PEDIDO' && !vencida(s),
+  venc: s => s.tipo !== 'NOTA_PEDIDO' && vencida(s),
   espera: s => ['RESUELTO', 'REVISION_FISCAL', 'RESPONDIDO'].includes(s.estado) || (s.tipo === 'NOTA_PEDIDO' && s.estado === 'ABIERTO'),
   pend: s => s.tipo !== 'ORDEN_SERVICIO' && ['ABIERTO', 'EN_CURSO', 'RESUELTO'].includes(s.estado),
   exc: s => s.estado === 'REVISION_FISCAL',
   os: s => s.tipo === 'ORDEN_SERVICIO'
 };
 const VACIO_TAB = {
-  curso: 'No tenés solicitudes en curso.', hacer: 'No hay tareas por hacer.', espera: 'No hay tareas finalizadas esperando cierre.',
+  curso: 'No tenés solicitudes en curso.', hacer: 'No tenés tareas pendientes.', venc: 'No hay tareas vencidas.', fin: 'No terminaste tareas en este mes.', espera: 'No hay tareas finalizadas esperando cierre.',
   pend: 'No hay solicitudes en curso.', exc: 'No hay excepciones: todo dentro de lo normal.', os: 'No hay órdenes de servicio abiertas.',
   term: 'No hay nada cerrado en este mes.'
 };
+async function actualizarConteosEmpresa() {
+  try { const d = await call('listar', { vista: 'pend' }); actualizarConteos(d, []); } catch (e) { /* sin conteo */ }
+}
 function actualizarConteos(todas, incs) {
   Object.keys(FILTRO_TAB).forEach(k => {
     const el = document.getElementById('cnt-' + k); if (!el) return;
@@ -449,7 +453,7 @@ async function cargarTab(silencioso) {
   const c = $('#cont'); if (!c) return;
   if (S.tab === 'tab') return vTablero();
   if (S.tab === 'norma') return vNormativa();
-  const term = S.tab === 'term';
+  const term = S.tab === 'term' || S.tab === 'fin';
   if (!silencioso) {
     c.innerHTML = (term ? `<div class="filtros"><input type="month" id="mes" value="${S.mes}"></div>` : '') + `<div id="lista">${SPIN}</div>`;
     if (term) $('#mes').onchange = e => { S.mes = e.target.value || mesActual(); cargarTab(); };
@@ -460,8 +464,13 @@ async function cargarTab(silencioso) {
       esFiscal() && !term ? call('incumplimientos', { estado: 'PENDIENTE' }) : Promise.resolve([])
     ]);
     S.incs = incs;
-    if (term) S.lista = data.filter(s => (esSolicitante() ? ['REVISION_FISCAL', 'CERRADO', 'ANULADO'] : ['CERRADO', 'ANULADO']).includes(s.estado));
-    else { S.lista = data.filter(FILTRO_TAB[S.tab] || (() => true)); actualizarConteos(data, incs); }
+    if (S.tab === 'fin') { S.lista = data.filter(s => ['RESUELTO', 'REVISION_FISCAL', 'RESPONDIDO', 'CERRADO'].includes(s.estado) && s.tipo !== 'NOTA_PEDIDO'); actualizarConteosEmpresa(); }
+    else if (term) S.lista = data.filter(s => (esSolicitante() ? ['REVISION_FISCAL', 'CERRADO', 'ANULADO'] : ['CERRADO', 'ANULADO']).includes(s.estado));
+    else {
+      S.lista = data.filter(FILTRO_TAB[S.tab] || (() => true));
+      if (S.ini.user.rol === 'EMPRESA') S.lista.sort((a, b) => (b.urgente - a.urgente) || ((a.venc || 0) - (b.venc || 0)));
+      actualizarConteos(data, incs);
+    }
     pintarLista();
   } catch (e) { const l = $('#lista'); if (l) l.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
 }
@@ -506,14 +515,18 @@ async function enviarInc(id, convalidar) {
 function card(s) {
   const e = estadoVisible(s);
   const titulo = s.tipo === 'RECLAMO' ? s.categoria : s.asunto;
-  return `<div class="card ${s.urgente ? 'urg' : ''}" onclick="vDetalle('${esc(s.id)}')">
+  return `<div class="card ${s.urgente || vencida(s) ? 'urg' : ''}" onclick="vDetalle('${esc(s.id)}')">
     <div class="c1"><b>${esc(idVisible(s))}</b><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''}</div>
     <div class="c2">${esc(titulo)}</div>
-    <div class="c3">${esc(TIPO_N[s.tipo] || s.tipo)} · ${esc(s.efector)}${s.sector ? ' · ' + esc(s.sector) : ''}</div>
+    <div class="c3">${esc(TIPO_N[s.tipo] || s.tipo)} · ${esc(s.sector ? caminoDe(s) : efCorto(s.efector))}</div>
     <div class="c4"><span>${fh(s.alta)} · ${esc(s.creadoNombre)}</span>${reloj(s)}</div></div>`;
 }
 
 /* ---------- nueva solicitud ---------- */
+function caminoDe(s) {
+  const p = partesSector({ nombre: s.sector || '' });
+  return [efCorto(s.efector), p.piso, p.sec].filter(Boolean).join(' › ');
+}
 function lugarDe(s) { return [s.sector, s.efector].filter(Boolean).join(' \u00b7 '); }
 function lugarForm() { const x = S.ini.sectores.find(s => s.id === S.form.sectorId); return [x ? x.nombre : '', S.form.ef].filter(Boolean).join(' \u00b7 '); }
 function partesSector(x) { const m = String(x.nombre).match(/^(.*) \(([^)]*)\)$/); return m ? { sec: m[1], piso: m[2] } : { sec: x.nombre, piso: '' }; }
@@ -772,11 +785,11 @@ async function vDetalle(id) {
 function pintarDetalle() {
   const { s, acciones, historial } = S.det;
   const e = estadoVisible(s), sol = esSolicitante();
-  const filas = [['Tipo', TIPO_N[s.tipo]], ['Efector', s.efector]];
-  if (s.sector) filas.push(['Sector', s.sector + (s.tipoArea ? ' · Área ' + s.tipoArea : '') + (s.asistencial ? ' · ' + (s.asistencial === 'SI' ? 'asistencial' : 'no asistencial') : '')]);
+  const filas = [['Tipo', TIPO_N[s.tipo]], ['Cargado por', s.creadoNombre || s.creadoPor], ['Ubicación', caminoDe(s)]];
+  if (s.sector && !sol) filas.push(['Área', (s.tipoArea ? 'Área ' + s.tipoArea.toLowerCase() : 'Sin área') + (s.asistencial ? ' · ' + (s.asistencial === 'SI' ? 'asistencial' : 'no asistencial') : '')]);
   if (s.tipo === 'RECLAMO') filas.push(['Problema', s.categoria + (s.urgente ? ' (urgente)' : '')]); else filas.push(['Asunto', s.asunto]);
   if (s.descripcion) filas.push(['Detalle', s.descripcion]);
-  filas.push(['Cargado', fh(s.alta) + ' · ' + s.creadoNombre]);
+  filas.push(['Fecha de carga', fh(s.alta)]);
   if (s.reaperturas && !sol) filas.push(['Reaperturas', String(s.reaperturas)]);
   if (s.emisionTs) filas.push(['Emitida', fh(s.emisionTs)]);
   if (s.folio) filas.push(['Libro', 'Notificada · Folio ' + s.folio]);
@@ -814,8 +827,7 @@ function zoom(src) { $('#zoomImg').src = src; $('#zoom').style.display = 'flex';
 function botonesAccion(acc, s) {
   const emp = [], fis = [], sol = [];
   const yoCreador = s.creadoPor && S.ini.user.email && s.creadoPor.toLowerCase() === S.ini.user.email.toLowerCase();
-  if (acc.includes('TOMAR')) emp.push(`<button class="btn sec" onclick="accionSimple('tomar')">Voy en camino (tomar)</button>`);
-  if (acc.includes('RESOLVER')) emp.push(`<button class="btn cta" onclick="formResolver()">Terminé: subir foto</button>`);
+  if (acc.includes('RESOLVER')) emp.push(`<button class="btn cta" onclick="formResolver()">Terminé</button>`);
   if (acc.includes('RESPONDER')) (s.tipo === 'NOTA_PEDIDO' ? fis : emp).push(`<button class="btn cta" onclick="formResponder()">Responder</button>`);
   if (acc.includes('CONFORMIDAD')) {
     const bot = `<p style="margin:0 0 4px;font-weight:700">¿Quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">👍 Quedó bien</button><button class="btn no" onclick="formNoConforme()">👎 Quedó mal</button></div>`;
@@ -854,14 +866,16 @@ async function accionSimple(accion, extra) {
 }
 function formResolver() {
   S.cierre = { foto: null, ts: 0 };
-  $('#accForm').innerHTML = `<label>Foto del después (obligatoria)</label>
+  document.querySelectorAll('button[onclick="formResolver()"]').forEach(x => x.style.display = 'none');
+  $('#accForm').innerHTML = `<label>Foto del lugar limpio (obligatoria)</label>
     <div id="rFoto"></div>
     <label for="rCom">Comentario (opcional)</label><textarea id="rCom" maxlength="500"></textarea>
-    <button class="btn cta" id="rEnv" onclick="resolver()">Confirmar resuelto</button>`;
+    <button class="btn cta" id="rEnv" onclick="resolver()">Finalizar</button>`;
   bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', '#' + S.det.s.id + ' · ' + lugarDe(S.det.s));
+  const b = $('#rFoto [data-a=sacar]'); if (b) b.click();   // se abre la cámara directo
 }
 async function resolver() {
-  if (!S.cierre.foto) return toast('Falta la foto', true);
+  if (!S.cierre.foto) return toast('Tenés que sacar la foto del lugar limpio para finalizar', true);
   if (Date.now() - S.cierre.ts > S.ini.fotoMaxMin * 60000) { S.cierre.foto = null; bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', '#' + S.det.s.id + ' · ' + lugarDe(S.det.s)); return toast('La foto tiene más de ' + S.ini.fotoMaxMin + ' minutos. Sacá una nueva.', true); }
   $('#rEnv').disabled = true;
   await accionSimple('resolver', { foto: S.cierre.foto, fotoTs: S.cierre.ts, comentario: val('#rCom') });
@@ -1032,7 +1046,7 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
 
 /* ---------- refresco automático ---------- */
 setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'tab' && S.tab !== 'norma') pintarLista(); }, 30000);
-setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'tab' && S.tab !== 'norma' && S.token) cargarTab(true); }, 90000);
+setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'fin' && S.tab !== 'tab' && S.tab !== 'norma' && S.token) cargarTab(true); }, 90000);
 
 boot();
 </script>
