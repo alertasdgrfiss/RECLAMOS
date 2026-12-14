@@ -529,14 +529,23 @@ function vNuevo(tipo) {
 }
 function pasoListo() {
   const f = S.form, p = f.pasos[f.paso];
-  return p === 'ef' ? !!f.ef : p === 'donde' ? !!f.sectorId : p === 'que' ? !!f.categoria : true;
+  const gen = String(f.sectorId || '').startsWith('GEN|');
+  return p === 'ef' ? !!(f.ef && f.grupo) : p === 'donde' ? !!f.sectorId : p === 'que' ? !!f.categoria && (!gen || !!String(f.desc || '').trim()) : true;
 }
 function pintarPaso() {
   const f = S.form, p = f.pasos[f.paso], n = f.pasos.length, ultimo = f.paso === n - 1;
   const titulos = { ef: '¿En qué edificio?', donde: '¿Dónde es?', que: '¿Qué pasa?', foto: 'Foto y envío' };
   let cuerpo = '';
   if (p === 'ef') {
-    cuerpo = `<div class="opciones">${S.ini.efectores.map(e => `<button class="opc ${f.ef === e ? 'on' : ''}" data-ef="${esc(e)}"><span class="opc-t">${esc(e)}</span>${f.ef === e ? IC_CHECK : ''}</button>`).join('')}</div>`;
+    const gs = gruposEf();
+    if (!f.grupo && gs.length === 1) f.grupo = gs[0].g;
+    if (!f.grupo) {
+      cuerpo = `<div class="opciones">${gs.map(g => `<button class="opc" data-gr="${g.g}"><span class="emo" aria-hidden="true">${GRUPOS_EF[g.g][1]}</span><span class="opc-t">${GRUPOS_EF[g.g][0]}<small>${g.efs.length === 1 ? esc(efCorto(g.efs[0])) : g.efs.length + ' establecimientos'}</small></span></button>`).join('')}</div>`;
+    } else {
+      const g = gs.find(x => x.g === f.grupo);
+      cuerpo = `<p class="contexto">${GRUPOS_EF[f.grupo][0]}${gs.length > 1 ? ` · <button class="lnk" id="cambiaGr">Cambiar</button>` : ''}</p>` +
+        (g.efs.length > 6 ? `<input id="be" type="text" placeholder="Buscar, ej: ${esc(efCorto(g.efs[0]))}" autocomplete="off">` : '') + `<div id="efLista"></div>`;
+    }
   } else if (p === 'donde') {
     cuerpo = `<p class="contexto">${esc(f.ef)}</p><input id="bs" type="text" placeholder="Buscar, ej: guardia, baños, 2° piso" autocomplete="off"><div id="secLista"></div>`;
   } else if (p === 'que') {
@@ -545,7 +554,8 @@ function pintarPaso() {
       const on = f.categoria === k.cod;
       return `<button class="opc ${k.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(k.cod)}">${k.emoji ? `<span class="emo" aria-hidden="true">${esc(k.emoji)}</span>` : ''}<span class="opc-t">${esc(k.nombre)}${k.desc ? `<small>${esc(k.desc)}</small>` : ''}</span><span class="chip ${k.urg ? 'chip-rojo' : ''}">${dur(plz(k, x))}</span>${on ? IC_CHECK : ''}</button>`;
     }).join('')}</div>${grupoEf(f.ef) === 'C' ? '<p class="ayuda">El plazo corre en el horario de atención del establecimiento.</p>' : ''}
-      <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="1000" placeholder="Ej: derrame frente a la cama 4">${esc(f.desc)}</textarea>`;
+      ${String(f.sectorId).startsWith('GEN|') ? `<label for="desc">¿Dónde es exactamente? (obligatorio)</label><textarea id="desc" maxlength="1000" placeholder="Piso, sector, servicio u oficina. Ej: 2° piso, baño de mujeres junto al ascensor">${esc(f.desc)}</textarea>`
+        : `<label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="1000" placeholder="Ej: derrame frente a la cama 4">${esc(f.desc)}</textarea>`}`;
   } else {
     const x = S.ini.sectores.find(s => s.id === f.sectorId), k = S.ini.categorias.find(c => c.cod === f.categoria);
     cuerpo = `<div class="resumen"><div><span>Edificio</span><b>${esc(f.ef)}</b></div><div><span>Lugar</span><b>${esc(x ? x.nombre : '')}</b></div>
@@ -556,13 +566,43 @@ function pintarPaso() {
     <div class="pasos"><div class="pasos-t">Paso ${f.paso + 1} de ${n}</div><div class="barra"><span style="width:${(f.paso + 1) / n * 100}%"></span></div></div>
     <div class="panel"><h2>${titulos[p]}</h2>${cuerpo}</div>
     <div class="nav"><button class="btn sec" id="pAtras">${f.paso === 0 ? 'Cancelar' : 'Atrás'}</button><button class="btn cta" id="pSig" ${pasoListo() ? '' : 'disabled'}>${ultimo ? 'Enviar solicitud' : 'Continuar'}</button></div>`);
-  document.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { if (f.ef !== b.dataset.ef) { f.ef = b.dataset.ef; f.sectorId = ''; } pintarPaso(); });
+  document.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => {
+    f.grupo = b.dataset.gr; const g = gruposEf().find(x => x.g === f.grupo);
+    if (g.efs.length === 1) { if (f.ef !== g.efs[0]) { f.ef = g.efs[0]; f.sectorId = ''; f.categoria = ''; } f.paso++; }
+    pintarPaso();
+  });
+  if ($('#cambiaGr')) $('#cambiaGr').onclick = () => { f.grupo = ''; pintarPaso(); };
+  if (p === 'ef' && f.grupo) { if ($('#be')) $('#be').oninput = pintarEfLista; pintarEfLista(); }
   document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { f.desc = val('#desc'); f.categoria = b.dataset.cat; pintarPaso(); });
-  if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; };
+  if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; if (p === 'que') $('#pSig').disabled = !pasoListo(); };
   if (p === 'donde') { $('#bs').oninput = pintarSecLista; pintarSecLista(); }
   if (p === 'foto') bloqueFoto('#fFoto', f, false, 'Sacá la foto', () => lugarForm());
-  $('#pAtras').onclick = () => { if (f.paso === 0) return vHome(); f.paso--; pintarPaso(); };
+  $('#pAtras').onclick = () => {
+    if (p === 'ef' && f.grupo && gruposEf().length > 1) { f.grupo = ''; return pintarPaso(); }
+    if (f.paso === 0) return vHome();
+    f.paso--;
+    if (f.pasos[f.paso] === 'ef') { const g = gruposEf().find(x => x.g === f.grupo); if (g && g.efs.length === 1) f.grupo = ''; }
+    pintarPaso();
+  };
   $('#pSig').onclick = () => { if (!pasoListo()) return; if (ultimo) return enviarSolicitud(); f.paso++; pintarPaso(); };
+}
+const GRUPOS_EF = { BOLIVAR: ['Bolívar 1 – Ministerio', '🏛️'], HOSPITAL: ['Hospitales', '🏥'], CESAC: ['CeSAC', '🩺'], CEMAR: ['CEMAR', '🔬'], CMC: ['Casas de Medio Camino', '🏠'], OTRO: ['Otros edificios', '🏢'] };
+function efCorto(e) { const i = (S.ini.efInfo || {})[e]; return i && i.c ? i.c : e; }
+function gruposEf() {
+  const info = S.ini.efInfo || {}, out = [];
+  Object.keys(GRUPOS_EF).forEach(g => {
+    const efs = S.ini.efectores.filter(e => ((info[e] && info[e].g) || 'OTRO') === g);
+    if (efs.length) out.push({ g, efs: efs.sort((a, b) => efCorto(a).localeCompare(efCorto(b), 'es', { numeric: true })) });
+  });
+  return out;
+}
+function pintarEfLista() {
+  const f = S.form, q = norm(val('#be')), g = gruposEf().find(x => x.g === f.grupo); if (!g) return;
+  const info = S.ini.efInfo || {};
+  const lista = g.efs.filter(e => !q || norm(e + ' ' + efCorto(e) + ' ' + ((info[e] || {}).d || '')).includes(q));
+  $('#efLista').innerHTML = lista.length ? `<div class="opciones">${lista.map(e => `<button class="opc ${f.ef === e ? 'on' : ''}" data-ef="${esc(e)}"><span class="opc-t">${esc(efCorto(e))}<small>${esc(efCorto(e) !== e ? e : '')}${(info[e] || {}).d ? (efCorto(e) !== e ? ' · ' : '') + esc(info[e].d) : ''}</small></span>${f.ef === e ? IC_CHECK : ''}</button>`).join('')}</div>`
+    : '<p class="ayuda">No encontré ese establecimiento.</p>';
+  document.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { if (f.ef !== b.dataset.ef) { f.ef = b.dataset.ef; f.sectorId = ''; f.categoria = ''; } pintarEfLista(); $('#pSig').disabled = false; });
 }
 function pintarSecLista() {
   const f = S.form, q = norm(val('#bs'));
@@ -592,7 +632,7 @@ function vNuevoFormal(tipo) {
   const i = S.ini;
   S.form = { tipo, sectorId: '', categoria: '', foto: null, ef: i.efectores[0] || '' };
   const efSel = i.efectores.length > 1
-    ? `<label for="ef">Efector</label><select id="ef">${i.efectores.map(e => `<option>${esc(e)}</option>`).join('')}</select>`
+    ? `<label for="ef">Efector</label><select id="ef">${i.efectores.map(e => `<option value="${esc(e)}">${esc(efCorto(e))}</option>`).join('')}</select>`
     : `<p class="ayuda">Efector: <b>${esc(i.efectores[0] || 'sin efector asignado')}</b></p>`;
   const esRec = tipo === 'RECLAMO';
   pantalla(true, `<h1 class="tit">${esc(TIPO_N[tipo])}</h1><div class="panel">${efSel}
@@ -920,7 +960,7 @@ function imprimirReporte() {
 async function vTablero() {
   const c = $('#cont');
   c.innerHTML = `<div class="filtros"><input type="month" id="tmes" value="${S.mes}">
-    <select id="tef"><option value="">Todos mis efectores</option>${S.ini.efectores.map(e => `<option ${S.tef === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div><div id="tb">${SPIN}</div>`;
+    <select id="tef"><option value="">Todos mis efectores</option>${S.ini.efectores.map(e => `<option value="${esc(e)}" ${S.tef === e ? 'selected' : ''}>${esc(efCorto(e))}</option>`).join('')}</select></div><div id="tb">${SPIN}</div>`;
   $('#tmes').onchange = e => { S.mes = e.target.value || mesActual(); vTablero(); };
   $('#tef').onchange = e => { S.tef = e.target.value; vTablero(); };
   try {
