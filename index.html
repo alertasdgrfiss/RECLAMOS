@@ -382,7 +382,7 @@ function vPedirPin(mailPrevio) {
   S.pantalla = 'login';
   app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
     <h1>Pedir mi PIN</h1>
-    <p class="ayuda">Escribí el mail con el que estás registrado. Si está habilitado, te mandamos un PIN nuevo a ese mismo mail.</p>
+    <p class="ayuda">Escribí tu mail. Si es @buenosaires.gob.ar y todavía no estás registrado, te damos de alta en el momento. Te llega el PIN a ese mismo mail.</p>
     <label for="pem">Mail</label><input id="pem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar" value="${esc(mailPrevio || '')}">
     <button class="btn cta" id="pbtn">Enviarme el PIN</button><p class="err" id="perr"></p>
     <button class="btn sec" onclick="vLogin()">Volver al ingreso</button></div></main>`;
