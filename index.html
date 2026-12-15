@@ -794,12 +794,12 @@ function mostrarSimilares(sim) {
   const m = document.createElement('div'); m.id = 'modalSim'; m.className = 'modal';
   m.innerHTML = `<div class="modal-c" role="dialog" aria-modal="true" aria-labelledby="simT">
     <h2 id="simT">¿Es el mismo problema?</h2>
-    <p class="ayuda" style="margin-top:0">Ya hay ${sim.length === 1 ? 'una solicitud abierta' : 'solicitudes abiertas'} en este lugar. Si es lo mismo, sumate: la empresa ya está avisada y no se cuenta como un problema nuevo.</p>
+    <p class="ayuda" style="margin-top:0">Alguien ya avisó de un problema en este lugar. Fijate si es lo mismo que querés reportar.</p>
     ${sim.map(x => `<div class="card sim ${x.mismaCategoria ? 'urg' : ''}"><div class="c1"><b>#${esc(x.id)}</b>${x.mismaCategoria ? '<span class="badge b-rojo">Mismo motivo</span>' : ''}</div>
       <div class="c2">${esc(x.categoria)}</div>
       <div class="c3">${esc(x.sector)} · cargada ${cuando(x.alta)} · ${x.personas === 1 ? 'la reportó 1 persona' : 'la reportaron ' + x.personas + ' personas'}</div>
       ${x.descripcion ? `<div class="c3">"${esc(x.descripcion)}"</div>` : ''}
-      ${x.mia ? '<p class="ayuda" style="margin:6px 0 0">Esta ya la reportaste vos.</p>' : `<button class="btn cta" style="margin-top:8px" data-adh="${esc(x.id)}">Sí, es este: sumarme</button>`}</div>`).join('')}
+      ${x.mia ? '<p class="ayuda" style="margin:6px 0 0">Este ya lo reportaste vos.</p>' : `<button class="btn cta" style="margin-top:8px" data-adh="${esc(x.id)}">Sí, es lo mismo</button>`}</div>`).join('')}
     <button class="btn sec" id="simNueva">No, es otro problema: cargar nueva</button>
     <button class="btn sec" id="simCancel">Cancelar</button></div>`;
   document.body.appendChild(m);
@@ -810,7 +810,11 @@ function mostrarSimilares(sim) {
     b.disabled = true; ocupado(true);
     try {
       const r = await call('adherir', { id: b.dataset.adh, foto: f.foto, comentario: f.desc });
-      cerrar(); toast('Listo: te sumaste a #' + r.id + '. No se carga como un problema nuevo.'); vHome();
+      m.querySelector('.modal-c').innerHTML = `<h2 id="simT">✅ Ya está avisado</h2>
+        <p>La empresa ya tiene este pedido (<b>#${esc(r.id)}</b>) y lo está gestionando. <b>Aguardá</b>, no hace falta cargarlo de nuevo.</p>
+        <p class="ayuda">Quedó registrado que vos también lo reportaste, con tu foto. Te avisamos por mail cuando esté resuelto.</p>
+        <button class="btn cta" id="simOk">Entendido</button>`;
+      m.querySelector('#simOk').onclick = () => { cerrar(); vHome(); };
     } catch (e) { toast(e.message, true); b.disabled = false; } finally { ocupado(false); }
   });
 }
