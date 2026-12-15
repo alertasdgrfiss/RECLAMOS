@@ -126,6 +126,12 @@
   .dot{width:10px;height:10px;border-radius:50%;display:inline-block;border:1.5px solid var(--tx2)}
   .dot.a-blanca{background:#fff}.dot.a-gris{background:#9aa6ad}.dot.a-negra{background:var(--az);border-color:var(--az)}.dot.a-verde{background:#3aa76d;border-color:#3aa76d}
   .grupo{margin-top:16px}
+  .piso{margin-bottom:8px}
+  .piso-t{width:100%;display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--az);border-radius:12px;padding:14px 16px;font:inherit;font-size:17px;font-weight:700;color:var(--az);text-align:left;cursor:pointer;min-height:56px}
+  .piso-t > span:first-child{flex:1}.piso-t b{color:#0a7a52;font-weight:700;font-size:14px}
+  .piso-n{font-size:13px;font-weight:600;color:var(--tx2)}.chev{font-size:18px}
+  .piso.ab .piso-t{background:var(--az);color:#fff}.piso.ab .piso-n{color:#cfe}.piso.ab .piso-t b{color:var(--am)}
+  .piso-l{padding:8px 0 4px}
   .grupo-t{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--az);border-left:4px solid var(--cy);padding-left:8px;margin-bottom:8px}
   .grupo .opc{margin-bottom:8px}
   #bs{margin-bottom:4px}
@@ -617,7 +623,7 @@ function pintarEfLista() {
   const lista = g.efs.filter(e => !q || norm(e + ' ' + efCorto(e) + ' ' + ((info[e] || {}).d || '')).includes(q));
   $('#efLista').innerHTML = lista.length ? `<div class="opciones">${lista.map(e => `<button class="opc ${f.ef === e ? 'on' : ''}" data-ef="${esc(e)}"><span class="opc-t">${esc(efCorto(e))}<small>${esc(efCorto(e) !== e ? e : '')}${(info[e] || {}).d ? (efCorto(e) !== e ? ' · ' : '') + esc(info[e].d) : ''}</small></span>${f.ef === e ? IC_CHECK : ''}</button>`).join('')}</div>`
     : '<p class="ayuda">No encontré ese establecimiento.</p>';
-  document.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { if (f.ef !== b.dataset.ef) { f.ef = b.dataset.ef; f.sectorId = ''; f.categoria = ''; } pintarEfLista(); $('#pSig').disabled = false; });
+  document.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { if (f.ef !== b.dataset.ef) { f.ef = b.dataset.ef; f.sectorId = ''; f.categoria = ''; f.pisoAbierto = undefined; } pintarEfLista(); $('#pSig').disabled = false; });
 }
 function pintarSecLista() {
   const f = S.form, q = norm(val('#bs'));
@@ -626,10 +632,18 @@ function pintarSecLista() {
   const grupos = [];
   lista.forEach(x => { const g = x.piso || 'Otros'; let gr = grupos.find(a => a.n === g); if (!gr) { gr = { n: g, it: [] }; grupos.push(gr); } gr.it.push(x); });
   const area = a => { const v = String(a || '').toUpperCase(); return v ? `<span class="chip"><i class="dot a-${esc(v.toLowerCase())}"></i>Área ${esc(v.toLowerCase())}</span>` : ''; };
-  $('#secLista').innerHTML = grupos.length ? grupos.map(g => `<div class="grupo"><div class="grupo-t">${esc(g.n)}</div>${g.it.map(x => {
-      const on = f.sectorId === x.id;
-      return `<button class="opc ${on ? 'on' : ''}" data-sec="${esc(x.id)}"><span class="opc-t">${esc(x.sec)}<span class="chips"><span class="chip ${x.asis ? 'chip-cy' : ''}">${x.asis ? 'Asistencial' : 'No asistencial'}</span>${area(x.area)}</span></span>${on ? IC_CHECK : ''}</button>`;
-    }).join('')}</div>`).join('') : '<p class="ayuda">No encontré ese lugar. Probá con otra palabra.</p>';
+  // Cada piso es un desplegable. Al buscar se abren todos; si hay un solo piso, queda abierto.
+  if (f.pisoAbierto === undefined) { const sel = lista.find(x => x.id === f.sectorId); f.pisoAbierto = sel ? (sel.piso || 'Otros') : ''; }
+  const abierto = g => !!q || grupos.length === 1 || f.pisoAbierto === g.n;
+  $('#secLista').innerHTML = grupos.length ? grupos.map(g => {
+    const ab = abierto(g), tiene = g.it.some(x => x.id === f.sectorId);
+    return `<div class="piso ${ab ? 'ab' : ''}">${grupos.length > 1 || q ? `<button type="button" class="piso-t" data-piso="${esc(g.n)}" aria-expanded="${ab}"><span>${esc(g.n)}${tiene ? ' · <b>elegido</b>' : ''}</span><span class="piso-n">${g.it.length} ${g.it.length === 1 ? 'lugar' : 'lugares'}</span><span class="chev">${ab ? '▴' : '▾'}</span></button>` : ''}
+      ${ab ? `<div class="piso-l">${g.it.map(x => {
+        const on = f.sectorId === x.id;
+        return `<button class="opc ${on ? 'on' : ''}" data-sec="${esc(x.id)}"><span class="opc-t">${esc(x.sec)}${esSolicitante() ? '' : `<span class="chips"><span class="chip ${x.asis ? 'chip-cy' : ''}">${x.asis ? 'Asistencial' : 'No asistencial'}</span>${area(x.area)}</span>`}</span>${on ? IC_CHECK : ''}</button>`;
+      }).join('')}</div>` : ''}</div>`;
+  }).join('') : '<p class="ayuda">No encontré ese lugar. Probá con otra palabra.</p>';
+  document.querySelectorAll('[data-piso]').forEach(b => b.onclick = () => { f.pisoAbierto = f.pisoAbierto === b.dataset.piso ? '' : b.dataset.piso; pintarSecLista(); });
   document.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { f.sectorId = b.dataset.sec; pintarSecLista(); $('#pSig').disabled = false; });
 }
 async function enviarSolicitud() {
