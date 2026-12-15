@@ -128,6 +128,7 @@
   .grupo{margin-top:16px}
   .banda-prueba{background:var(--am);color:var(--az);font-size:14px;padding:8px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .banda-prueba b{font-weight:800}.banda-prueba button{margin-left:auto;background:var(--az);color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
+  .acc-f{margin-top:10px;border-top:1px solid var(--bo);padding-top:10px}.acc-f label{font-size:13px;margin-top:6px}
   .piso{margin-bottom:8px}
   .piso-t{width:100%;display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--az);border-radius:12px;padding:14px 16px;font:inherit;font-size:17px;font-weight:700;color:var(--az);text-align:left;cursor:pointer;min-height:56px}
   .piso-t > span:first-child{flex:1}.piso-t b{color:#0a7a52;font-weight:700;font-size:14px}
@@ -362,7 +363,7 @@ function vLogin(msg) {
     <label for="lem">Mail</label><input id="lem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar">
     <label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="••••••">
     <button class="btn cta" id="lbtn">Ingresar</button><p class="err" id="lerr">${esc(msg || '')}</p>
-    <button class="btn sec" onclick="vPedirPin(val('#lem'))">No tengo PIN / Me lo olvidé</button></div></main>`;
+    <button class="btn sec" onclick="vSinPin(val('#lem'))">No tengo PIN / Me lo olvidé</button></div></main>`;
   const go = async () => {
     const b = $('#lbtn'); b.disabled = true; $('#lerr').textContent = '';
     try {
@@ -378,14 +379,78 @@ function vLogin(msg) {
   $('#lpin').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
+/* ---------- sin PIN: reenviar o pedir acceso ---------- */
+function vSinPin(mailPrevio) {
+  S.pantalla = 'login';
+  app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
+    <h1>¿Qué necesitás?</h1>
+    <div class="opciones">
+      <button class="opc" id="sp1"><span class="opc-t">Ya estoy registrado/a<small>Me olvidé el PIN o no me llegó: reenviármelo</small></span></button>
+      <button class="opc" id="sp2"><span class="opc-t">Es mi primera vez<small>Pedir acceso a la app. Lo revisa la DGRFISS y te avisamos por mail</small></span></button>
+    </div>
+    <button class="btn sec" style="margin-top:14px" onclick="vLogin()">Volver al ingreso</button></div></main>`;
+  $('#sp1').onclick = () => vPedirPin(mailPrevio);
+  $('#sp2').onclick = () => vSolicitarAcceso(mailPrevio);
+}
+function cuilOk(c) {
+  c = String(c || '').replace(/\D/g, ''); if (c.length !== 11) return false;
+  const m = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]; let t = 0; for (let i = 0; i < 10; i++) t += +c[i] * m[i];
+  let dv = 11 - (t % 11); if (dv === 11) dv = 0; if (dv === 10) dv = 9; return dv === +c[10];
+}
+function vSolicitarAcceso(mailPrevio) {
+  S.pantalla = 'login';
+  const F = S.acc = S.acc || { pertenece: '' };
+  const radio = (v, t) => `<button type="button" class="opc ${F.pertenece === v ? 'on' : ''}" data-per="${v}"><span class="opc-t">${t}</span>${F.pertenece === v ? IC_CHECK : ''}</button>`;
+  const funcEmp = ['Operario/a de limpieza', 'Supervisor/a o encargado/a', 'Administrativo/a', 'Gerencia / Jefatura'];
+  const funcMin = ['Pedir limpieza en mi lugar de trabajo', 'Fiscalizar el servicio de limpieza', 'Gestión / supervisión (DGRFISS)'];
+  const opts = l => '<option value="">Elegí una opción</option>' + l.map(x => `<option ${F.funcion === x ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
+    <h1>Pedir acceso</h1>
+    <p class="ayuda">Completá tus datos. La DGRFISS revisa el pedido y, si se aprueba, te llega el PIN por mail.</p>
+    <label>¿Dónde trabajás?</label><div class="opciones">${radio('MINISTERIO', 'Ministerio de Salud (efector, hospital, CeSAC, sede)')}${radio('EMPRESA', 'Empresa de limpieza')}</div>
+    ${F.pertenece === 'MINISTERIO' ? `<label for="aArea">Área / establecimiento</label><input type="text" id="aArea" maxlength="120" placeholder="Ej: Hospital Pirovano – Guardia / DGRFISS – Mantenimiento" value="${esc(F.area || '')}">
+      <label for="aFun">¿Para qué vas a usar la app?</label><select id="aFun">${opts(funcMin)}</select>` : ''}
+    ${F.pertenece === 'EMPRESA' ? `<label for="aEmp">Empresa</label><input type="text" id="aEmp" maxlength="120" placeholder="Razón social" value="${esc(F.empresa || '')}">
+      <label for="aFun">Tu función</label><select id="aFun">${opts(funcEmp)}</select>` : ''}
+    ${F.pertenece ? `<label for="aNom">Nombre</label><input type="text" id="aNom" maxlength="60" autocomplete="given-name" value="${esc(F.nombre || '')}">
+      <label for="aApe">Apellido</label><input type="text" id="aApe" maxlength="60" autocomplete="family-name" value="${esc(F.apellido || '')}">
+      <label for="aCuil">CUIL (solo números)</label><input type="text" id="aCuil" inputmode="numeric" maxlength="13" placeholder="20123456789" value="${esc(F.cuil || '')}">
+      <label for="aMail">Mail</label><input id="aMail" type="email" autocomplete="email" placeholder="${F.pertenece === 'MINISTERIO' ? 'nombre@buenosaires.gob.ar' : 'tu mail'}" value="${esc(F.email || mailPrevio || '')}">
+      ${F.pertenece === 'MINISTERIO' ? '<p class="ayuda" style="margin-top:4px">Tiene que ser tu mail @buenosaires.gob.ar.</p>' : ''}
+      <button class="btn cta" id="aEnv">Enviar solicitud</button>` : ''}
+    <p class="err" id="aErr"></p>
+    <button class="btn sec" onclick="vSinPin()">Volver</button></div></main>`;
+  const leer = () => { ['area:#aArea', 'empresa:#aEmp', 'funcion:#aFun', 'nombre:#aNom', 'apellido:#aApe', 'cuil:#aCuil', 'email:#aMail'].forEach(x => { const [k, sel] = x.split(':'); if ($(sel)) F[k] = val(sel); }); };
+  document.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { leer(); if (F.pertenece !== b.dataset.per) F.funcion = ''; F.pertenece = b.dataset.per; vSolicitarAcceso(mailPrevio); });
+  if ($('#aEnv')) $('#aEnv').onclick = async () => {
+    leer(); const e = $('#aErr'); e.textContent = '';
+    if (F.pertenece === 'MINISTERIO' && !F.area) return e.textContent = 'Escribí tu área o establecimiento.';
+    if (F.pertenece === 'EMPRESA' && !F.empresa) return e.textContent = 'Escribí el nombre de la empresa.';
+    if (!F.funcion) return e.textContent = 'Elegí una opción en la función.';
+    if (!F.nombre || !F.apellido) return e.textContent = 'Completá nombre y apellido.';
+    if (!cuilOk(F.cuil)) return e.textContent = 'El CUIL no es válido. Revisalo: son 11 números.';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(F.email)) return e.textContent = 'Escribí un mail válido.';
+    if (F.pertenece === 'MINISTERIO' && !/@buenosaires\.gob\.ar$/i.test(F.email)) return e.textContent = 'Para el Ministerio usá tu mail @buenosaires.gob.ar.';
+    const b = $('#aEnv'); b.disabled = true;
+    try {
+      const r = await run('solicitarAcceso', F);
+      if (!r.ok) throw new Error(r.error);
+      const mail = F.email; S.acc = null;
+      app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
+        <h1>${r.yaRegistrado ? 'Ya estás registrado/a' : 'Solicitud enviada'}</h1>
+        <p>${r.yaRegistrado ? 'Ese mail ya tiene acceso. Pedí que te reenviemos el PIN.' : 'La DGRFISS va a revisar tu pedido. Cuando se apruebe, te llega un mail a <b>' + esc(mail) + '</b> con tu PIN.'}</p>
+        <button class="btn cta" onclick="${r.yaRegistrado ? `vPedirPin('${esc(mail)}')` : 'vLogin()'}">${r.yaRegistrado ? 'Reenviarme el PIN' : 'Volver al ingreso'}</button></div></main>`;
+    } catch (er) { e.textContent = er.message === 'TIMEOUT' ? 'El servidor tardó demasiado. Probá de nuevo.' : er.message; b.disabled = false; }
+  };
+}
 function vPedirPin(mailPrevio) {
   S.pantalla = 'login';
   app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
     <h1>Pedir mi PIN</h1>
-    <p class="ayuda">Escribí tu mail. Si es @buenosaires.gob.ar y todavía no estás registrado, te damos de alta en el momento. Te llega el PIN a ese mismo mail.</p>
+    <p class="ayuda">Escribí el mail con el que estás registrado. Te mandamos un PIN nuevo a ese mismo mail.</p>
     <label for="pem">Mail</label><input id="pem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar" value="${esc(mailPrevio || '')}">
     <button class="btn cta" id="pbtn">Enviarme el PIN</button><p class="err" id="perr"></p>
-    <button class="btn sec" onclick="vLogin()">Volver al ingreso</button></div></main>`;
+    <button class="btn sec" onclick="vSinPin()">Volver</button></div></main>`;
   const go = async () => {
     const b = $('#pbtn'), m = val('#pem');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { $('#perr').textContent = 'Escribí un mail válido.'; return; }
@@ -480,7 +545,9 @@ function tabsRol() {
   const r = S.ini.user.rol;
   if (r === 'SOLICITANTE') return [['curso', 'En curso'], ['term', 'Terminadas']];
   if (r === 'EMPRESA' || r === 'OPERARIO') return [['hacer', 'Pendientes'], ['fin', 'Finalizadas'], ['venc', 'Vencidas']];
-  return [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero'], ['norma', 'Pliego']];
+  const t = [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero'], ['norma', 'Pliego']];
+  if (r === 'ADMIN') t.push(['acc', 'Accesos']);
+  return t;
 }
 function tituloListas() {
   const r = S.ini.user.rol;
@@ -515,6 +582,7 @@ async function cargarTab(silencioso) {
   const c = $('#cont'); if (!c) return;
   if (S.tab === 'tab') return vTablero();
   if (S.tab === 'norma') return vNormativa();
+  if (S.tab === 'acc') return vAccesos();
   const term = S.tab === 'term' || S.tab === 'fin';
   if (!silencioso) {
     c.innerHTML = (term ? `<div class="filtros"><input type="month" id="mes" value="${S.mes}"></div>` : '') + `<div id="lista">${SPIN}</div>`;
@@ -1047,6 +1115,37 @@ async function imprimirOS(id) {
     await imprimirYEsperar();
   } catch (e) { toast(e.message, true); } finally { ocupado(false); }
 }
+/* ---------- accesos (solo ADMIN) ---------- */
+const ROL_OPC = ['SOLICITANTE', 'OPERARIO', 'EMPRESA', 'FISCAL', 'ADMIN'];
+async function vAccesos() {
+  const c = $('#cont'); c.innerHTML = SPIN;
+  try {
+    const l = await call('accesos', {});
+    const el = document.getElementById('cnt-acc'); if (el) { el.textContent = l.length || ''; el.className = 'cnt' + (l.length ? ' on mal' : ''); }
+    if (!l.length) { c.innerHTML = '<p class="vacio">No hay pedidos de acceso pendientes.</p>'; return; }
+    c.innerHTML = `<p class="ayuda" style="margin-top:0">Revisá cada pedido. Al aprobar se crea el usuario en la hoja USUARIOS y le llega el PIN por mail. Si es de una empresa, su mail se agrega solo a las excepciones.</p>` +
+      l.map(a => `<div class="card" id="acc-${esc(a.id)}"><div class="c1"><b>${esc(a.nombre)} ${esc(a.apellido)}</b><span class="badge">${a.pertenece === 'EMPRESA' ? 'Empresa' : 'Ministerio'}</span></div>
+        <div class="c3">${esc(a.email)} · CUIL ${esc(a.cuil)}</div>
+        <div class="c2">${esc(a.pertenece === 'EMPRESA' ? a.empresa : a.area)}</div>
+        <div class="c3">${esc(a.funcion)} · pedido el ${fh(a.fecha)}</div>
+        <div class="acc-f"><label>Rol</label><select data-r="${esc(a.id)}">${ROL_OPC.map(r => `<option value="${r}" ${a.rolSugerido === r ? 'selected' : ''}>${esc(ROL_N[r] || r)}</option>`).join('')}</select>
+        <label>Edificios (TODOS o nombres separados por coma, ej: CESAC 2, PIROVANO)</label><input type="text" data-e="${esc(a.id)}" value="TODOS">
+        <div class="fila2"><button class="btn ok" onclick="aprobarAcceso('${esc(a.id)}')">Aprobar</button><button class="btn no" onclick="rechazarAcceso('${esc(a.id)}')">Rechazar</button></div></div></div>`).join('');
+  } catch (e) { c.innerHTML = `<p class="ayuda">${esc(e.message)}</p>`; }
+}
+async function aprobarAcceso(id) {
+  ocupado(true);
+  try { await call('aprobarAcceso', { id, rol: $(`[data-r="${id}"]`).value, efectores: $(`[data-e="${id}"]`).value }); toast('Aprobado: le llega el PIN por mail'); vAccesos(); }
+  catch (e) { toast(e.message, true); } finally { ocupado(false); }
+}
+async function rechazarAcceso(id) {
+  const obs = prompt('Motivo del rechazo (le llega por mail, opcional):', '');
+  if (obs === null) return;
+  ocupado(true);
+  try { await call('rechazarAcceso', { id, obs }); toast('Pedido rechazado'); vAccesos(); }
+  catch (e) { toast(e.message, true); } finally { ocupado(false); }
+}
+
 /* ---------- pliego (normativa de consulta) ---------- */
 async function vNormativa() {
   const c = $('#cont');
@@ -1140,8 +1239,8 @@ async function instalar() {
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 /* ---------- refresco automático ---------- */
-setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'tab' && S.tab !== 'norma') pintarLista(); }, 30000);
-setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'fin' && S.tab !== 'tab' && S.tab !== 'norma' && S.token) cargarTab(true); }, 90000);
+setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'tab' && S.tab !== 'norma' && S.tab !== 'acc') pintarLista(); }, 30000);
+setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'fin' && S.tab !== 'tab' && S.tab !== 'norma' && S.tab !== 'acc' && S.token) cargarTab(true); }, 90000);
 
 boot();
 </script>
