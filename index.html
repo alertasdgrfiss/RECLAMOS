@@ -126,6 +126,8 @@
   .dot{width:10px;height:10px;border-radius:50%;display:inline-block;border:1.5px solid var(--tx2)}
   .dot.a-blanca{background:#fff}.dot.a-gris{background:#9aa6ad}.dot.a-negra{background:var(--az);border-color:var(--az)}.dot.a-verde{background:#3aa76d;border-color:#3aa76d}
   .grupo{margin-top:16px}
+  .banda-prueba{background:var(--am);color:var(--az);font-size:14px;padding:8px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .banda-prueba b{font-weight:800}.banda-prueba button{margin-left:auto;background:var(--az);color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
   .piso{margin-bottom:8px}
   .piso-t{width:100%;display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--az);border-radius:12px;padding:14px 16px;font:inherit;font-size:17px;font-weight:700;color:var(--az);text-align:left;cursor:pointer;min-height:56px}
   .piso-t > span:first-child{flex:1}.piso-t b{color:#0a7a52;font-weight:700;font-size:14px}
@@ -296,7 +298,9 @@ async function run(fn, ...args) {
   } finally { clearTimeout(t); }
 }
 async function call(accion, datos) {
-  const r = await run('api', S.token, accion, datos || {});
+  const d = Object.assign({}, datos || {});
+  if (S.como) d._como = S.como;
+  const r = await run('api', S.token, accion, d);
   if (!r || !r.ok) {
     const m = r ? r.error : 'Error de conexión';
     if (m === 'SESION') { borrarSesion(); vLogin('Tu sesión venció, volvé a ingresar.'); throw new Error('Sesión vencida'); }
@@ -315,9 +319,14 @@ function encabezado(volver) {
 function pie() {
   const u = S.ini ? S.ini.user : null;
   return `<footer class="pie"><img src="${LOGO_DGRFISS_BLANCO}" alt="Buenos Aires Ciudad · DGRFISS">
-    ${u ? `<div class="usr"><b>${esc(u.nombre)}</b>${esc(ROL_N[u.rol] || u.rol)}<br><button onclick="salir()">Salir</button></div>` : ''}</footer>`;
+    ${u ? `<div class="usr"><b>${esc(u.nombre.replace(/ \(prueba.*$/, ''))}</b>${esc(ROL_N[u.rol] || u.rol)}${u.rolReal === 'ADMIN' && u.rol !== 'ADMIN' ? ' (prueba)' : ''}<br><button onclick="salir()">${u.rolReal === 'ADMIN' ? 'Cambiar rol' : 'Salir'}</button></div>` : ''}</footer>`;
 }
-function pantalla(volver, contenido) { app().innerHTML = encabezado(volver) + `<main>${contenido}</main>` + pie(); window.scrollTo(0, 0); }
+function pantalla(volver, contenido) {
+  const u = S.ini ? S.ini.user : null;
+  const banda = u && u.rolReal === 'ADMIN' && u.rol !== 'ADMIN'
+    ? `<div class="banda-prueba">Estás viendo la app como <b>${esc(ROL_N[u.rol] || u.rol)}</b><button onclick="volverAElegirRol()">Cambiar rol</button></div>` : '';
+  app().innerHTML = encabezado(volver) + banda + `<main>${contenido}</main>` + pie(); window.scrollTo(0, 0);
+}
 
 function pantallaError(paso, err) {
   const m = err && err.message === 'TIMEOUT' ? 'El servidor tardó demasiado en responder. Revisá la conexión y tocá Reintentar.' : (err && err.message) || String(err);
@@ -335,8 +344,9 @@ async function boot() {
   S.token = store.get('rl_token');
   if (!S.token) return vLogin();
   try {
+    S.como = sessionStorage.getItem('rl_como') || '';
     S.ini = await call('inicio');
-    if (ID_INICIAL) abrirInicial(); else vHome();
+    entrar();
   } catch (e) {
     if (e.message === 'Sesión vencida') return;
     borrarSesion();
@@ -359,8 +369,9 @@ function vLogin(msg) {
       const r = await run('login', val('#lem'), val('#lpin'));
       if (!r.ok) throw new Error(r.error);
       S.token = r.data.token; store.set('rl_token', S.token);
+      S.como = ''; sessionStorage.removeItem('rl_como'); sessionStorage.removeItem('rl_rol_ok');
       S.ini = await call('inicio');
-      if (ID_INICIAL) abrirInicial(); else vHome();
+      entrar();
     } catch (e) { $('#lerr').textContent = e.message === 'TIMEOUT' ? 'El servidor tardó demasiado. Probá de nuevo.' : e.message; b.disabled = false; }
   };
   $('#lbtn').onclick = go;
@@ -394,7 +405,50 @@ function vPedirPin(mailPrevio) {
   $('#pem').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
+/* ---------- administración: probar la app con otro rol ---------- */
+const ROLES_PRUEBA = [
+  ['ADMIN', 'Administración', 'Ves y podés hacer todo'],
+  ['SOLICITANTE', 'Solicitante', 'Quien pide la limpieza: carga solicitudes y las valida'],
+  ['OPERARIO', 'Operario/a de limpieza', 'Solo ve sus tareas y las finaliza con foto'],
+  ['EMPRESA', 'Empresa (gerencia y administración)', 'Tareas, Notas de pedido y respuesta a OS'],
+  ['FISCAL', 'Fiscal', 'Control por excepción, incumplimientos y OS']
+];
+function entrar() {
+  const real = S.ini.user.rolReal || S.ini.user.rol;
+  if (real === 'ADMIN' && !sessionStorage.getItem('rl_rol_ok')) return vElegirRol();
+  if (ID_INICIAL) abrirInicial(); else vHome();
+}
+function vElegirRol() {
+  S.pantalla = 'rol';
+  app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
+    <h1>Hola, ${esc(primerNombre(S.ini.user.nombre.replace(/ \(prueba.*$/, '')))}</h1>
+    <p class="ayuda">¿Con qué rol querés entrar? Así ves la app como la ve cada persona. Lo que hagas queda registrado con tu nombre.</p>
+    <div class="opciones">${ROLES_PRUEBA.map(r => `<button class="opc" data-rol="${r[0]}"><span class="opc-t">${esc(r[1])}<small>${esc(r[2])}</small></span></button>`).join('')}</div>
+    <button class="btn sec" style="margin-top:14px" onclick="cerrarSesion()">Cerrar sesión</button></div></main>`;
+  document.querySelectorAll('[data-rol]').forEach(b => b.onclick = async () => {
+    ocupado(true);
+    try {
+      S.como = b.dataset.rol === 'ADMIN' ? '' : b.dataset.rol;
+      sessionStorage.setItem('rl_como', S.como); sessionStorage.setItem('rl_rol_ok', '1');
+      S.ini = await call('inicio'); S.norma = null; S.tab = '';
+      entrar();
+    } catch (e) { toast(e.message, true); } finally { ocupado(false); }
+  });
+}
+async function volverAElegirRol() {
+  ocupado(true);
+  try {
+    S.como = ''; sessionStorage.removeItem('rl_como'); sessionStorage.removeItem('rl_rol_ok');
+    S.ini = await call('inicio'); vElegirRol();
+  } catch (e) { toast(e.message, true); } finally { ocupado(false); }
+}
+async function cerrarSesion() {
+  try { await run('logout', S.token); } catch (e) {}
+  sessionStorage.removeItem('rl_como'); sessionStorage.removeItem('rl_rol_ok');
+  S.como = ''; borrarSesion(); S.ini = null; vLogin();
+}
 async function salir() {
+  if (S.ini && (S.ini.user.rolReal || S.ini.user.rol) === 'ADMIN') return volverAElegirRol();
   try { await run('logout', S.token); } catch (e) {}
   borrarSesion(); S.ini = null; vLogin();
 }
