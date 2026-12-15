@@ -234,7 +234,7 @@ const ICONOS = {
 };
 const IC_VOLVER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#153244" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 
-let ID_INICIAL = '';
+let ID_INICIAL = '', IMPRIMIR_INICIAL = false;
 const S = { token: null, ini: null, tab: 'pend', lista: [], mes: mesActual(), tef: '', form: null, det: null, pantalla: 'home' };
 const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Finalizado · espera validación', 'b-ver'], REVISION_FISCAL: ['Para validar (fiscal)', 'b-rojo'], RESPONDIDO: ['Respondida', 'b-ver'], PRE_OS: ['Pre-OS · falta emitir', 'b-am'], CERRADO: ['Cerrado', 'b-gris'], ANULADO: ['Anulado', 'b-gris'] };
 const TIPO_N = { RECLAMO: 'Solicitud de limpieza', ORDEN_SERVICIO: 'Orden de servicio', NOTA_PEDIDO: 'Nota de pedido' };
@@ -325,11 +325,12 @@ window.onerror = function (msg, src, linea) { pantallaError('script (línea ' + 
 /* ---------- arranque y login ---------- */
 async function boot() {
   ID_INICIAL = String(new URLSearchParams(location.search).get('id') || '').replace(/[^A-Za-z0-9-]/g, '');
+  IMPRIMIR_INICIAL = new URLSearchParams(location.search).get('imprimir') === '1';
   S.token = store.get('rl_token');
   if (!S.token) return vLogin();
   try {
     S.ini = await call('inicio');
-    if (ID_INICIAL) vDetalle(ID_INICIAL); else vHome();
+    if (ID_INICIAL) abrirInicial(); else vHome();
   } catch (e) {
     if (e.message === 'Sesión vencida') return;
     borrarSesion();
@@ -353,7 +354,7 @@ function vLogin(msg) {
       if (!r.ok) throw new Error(r.error);
       S.token = r.data.token; store.set('rl_token', S.token);
       S.ini = await call('inicio');
-      if (ID_INICIAL) vDetalle(ID_INICIAL); else vHome();
+      if (ID_INICIAL) abrirInicial(); else vHome();
     } catch (e) { $('#lerr').textContent = e.message === 'TIMEOUT' ? 'El servidor tardó demasiado. Probá de nuevo.' : e.message; b.disabled = false; }
   };
   $('#lbtn').onclick = go;
@@ -574,7 +575,7 @@ function pintarPaso() {
     const x = S.ini.sectores.find(s => s.id === f.sectorId), k = S.ini.categorias.find(c => c.cod === f.categoria);
     cuerpo = `<div class="resumen"><div><span>Edificio</span><b>${esc(f.ef)}</b></div><div><span>Lugar</span><b>${esc(x ? x.nombre : '')}</b></div>
       <div><span>Qué pasa</span><b>${esc(k ? k.nombre : '')}</b></div>${f.desc ? `<div><span>Detalle</span><b>${esc(f.desc)}</b></div>` : ''}</div>
-      <label>Foto del lugar (obligatoria)</label><p class="ayuda" style="margin-top:0">Sacá una foto con la cámara de lo que hay que limpiar. Sin foto no se puede enviar la solicitud.</p><div id="fFoto"></div>`;
+      <label>Foto del lugar (obligatoria)</label><p class="ayuda" style="margin-top:0">Sacá una foto o elegila de la galería. Sin foto no se puede enviar la solicitud.</p><div id="fFoto"></div>`;
   }
   pantalla(true, `<h1 class="tit">Solicitud de limpieza</h1>
     <div class="pasos"><div class="pasos-t">Paso ${f.paso + 1} de ${n}</div><div class="barra"><span style="width:${(f.paso + 1) / n * 100}%"></span></div></div>
@@ -590,7 +591,7 @@ function pintarPaso() {
   document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { f.desc = val('#desc'); f.categoria = b.dataset.cat; pintarPaso(); });
   if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; if (p === 'que') $('#pSig').disabled = !pasoListo(); };
   if (p === 'donde') { $('#bs').oninput = pintarSecLista; pintarSecLista(); }
-  if (p === 'foto') bloqueFoto('#fFoto', f, false, 'Sacá la foto', () => lugarForm());
+  if (p === 'foto') bloqueFoto('#fFoto', f, true, 'Sacá la foto', () => lugarForm(), true);
   $('#pAtras').onclick = () => {
     if (p === 'ef' && f.grupo && gruposEf().length > 1) { f.grupo = ''; return pintarPaso(); }
     if (f.paso === 0) return vHome();
@@ -716,6 +717,38 @@ function modoCamara(vivo) {
   $('#camVivo').style.display = vivo ? 'flex' : 'none';
   $('#camPrev').style.display = vivo ? 'none' : 'flex';
 }
+/** Achica la imagen y le agrega el sello con fecha, hora y lugar */
+function fotoConSello(src, sw, sh, ts, lugar, extra) {
+  const k = Math.min(1, 1280 / Math.max(sw, sh));
+  const w = Math.round(sw * k), h = Math.round(sh * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h);
+  const lineas = [(extra ? extra + ' · ' : '') + new Date(ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', '') + ' hs'];
+  if (lugar) lineas.push(lugar);
+  let fs = Math.max(14, Math.round(w / 34));
+  const medir = () => { g.font = '700 ' + fs + 'px Archivo, Arial, sans-serif'; return Math.max(...lineas.map(l => g.measureText(l).width)); };
+  let tw = medir();
+  while (tw > w * 0.9 && fs > 10) { fs--; tw = medir(); }
+  const pad = Math.round(fs * 0.55), lh = Math.round(fs * 1.3), bh = lh * lineas.length + pad * 2;
+  g.fillStyle = 'rgba(21,50,68,.88)'; g.fillRect(w - tw - pad * 3, h - bh - pad, tw + pad * 2, bh);
+  g.fillStyle = '#ffffff'; g.textBaseline = 'top';
+  lineas.forEach((l, i) => g.fillText(l, w - pad * 2 - g.measureText(l).width, h - bh - pad + pad + i * lh));
+  return c.toDataURL('image/jpeg', 0.72);
+}
+/** Solo para quien carga la solicitud: elegir una foto de la galería */
+function elegirGaleria(lugar) {
+  return new Promise(resolve => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => {
+      const file = inp.files && inp.files[0]; if (!file) return resolve(null);
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => { const ts = Date.now(); const foto = fotoConSello(img, img.naturalWidth, img.naturalHeight, ts, lugar, 'Cargada'); URL.revokeObjectURL(url); resolve({ foto, ts }); };
+      img.onerror = () => { toast('No se pudo leer esa imagen.', true); resolve(null); };
+      img.src = url;
+    };
+    inp.click();
+  });
+}
 function abrirCamara(titulo, lugar) {
   return new Promise(async resolve => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -733,22 +766,8 @@ function abrirCamara(titulo, lugar) {
     $('#camDisparar').onclick = () => {
       const v = $('#camVideo');
       if (!v.videoWidth) return;
-      const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
-      const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const g = c.getContext('2d'); g.drawImage(v, 0, 0, w, h);
       ts = Date.now();
-      const lineas = [new Date(ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', '') + ' hs'];
-      if (lugar) lineas.push(lugar);
-      let fs = Math.max(14, Math.round(w / 34));
-      const medir = () => { g.font = '700 ' + fs + 'px Archivo, Arial, sans-serif'; return Math.max(...lineas.map(l => g.measureText(l).width)); };
-      let tw = medir();
-      while (tw > w * 0.9 && fs > 10) { fs--; tw = medir(); }
-      const pad = Math.round(fs * 0.55), lh = Math.round(fs * 1.3), bh = lh * lineas.length + pad * 2;
-      g.fillStyle = 'rgba(21,50,68,.88)'; g.fillRect(w - tw - pad * 3, h - bh - pad, tw + pad * 2, bh);
-      g.fillStyle = '#ffffff'; g.textBaseline = 'top';
-      lineas.forEach((l, i) => g.fillText(l, w - pad * 2 - g.measureText(l).width, h - bh - pad + pad + i * lh));
-      foto = c.toDataURL('image/jpeg', 0.72);
+      foto = fotoConSello(v, v.videoWidth, v.videoHeight, ts, lugar);
       $('#camImg').src = foto; modoCamara(false);
     };
     $('#camRepetir').onclick = () => { foto = null; modoCamara(true); };
@@ -761,15 +780,17 @@ function abrirCamara(titulo, lugar) {
   });
 }
 /** Bloque de foto reutilizable: obj.foto y obj.ts quedan cargados */
-function bloqueFoto(sel, obj, obligatoria, titulo, lugar) {
+function bloqueFoto(sel, obj, obligatoria, titulo, lugar, galeria) {
   const pintar = () => {
     const el = $(sel); if (!el) return;
     el.innerHTML = obj.foto
-      ? `<img class="prev" src="${obj.foto}" alt="Foto"><div class="fila2"><button class="btn sec" type="button" data-a="otra">Sacar otra</button>${obligatoria ? '' : '<button class="btn sec" type="button" data-a="quitar">Quitar</button>'}</div>`
+      ? `<img class="prev" src="${obj.foto}" alt="Foto"><div class="fila2"><button class="btn sec" type="button" data-a="otra">Sacar otra</button>${galeria ? '<button class="btn sec" type="button" data-a="galeria">Elegir otra</button>' : ''}${obligatoria ? '' : '<button class="btn sec" type="button" data-a="quitar">Quitar</button>'}</div>`
+      : galeria ? `<div class="fila2"><button class="btn sec" type="button" data-a="sacar">📷 Sacar foto</button><button class="btn sec" type="button" data-a="galeria">🖼️ Elegir de la galería</button></div>`
       : `<button class="btn sec" type="button" data-a="sacar">${obligatoria ? 'Abrir cámara' : 'Sacar foto'}</button>`;
     el.querySelectorAll('button').forEach(b => b.onclick = async () => {
       if (b.dataset.a === 'quitar') { obj.foto = null; obj.ts = 0; return pintar(); }
-      const r = await abrirCamara(titulo, typeof lugar === 'function' ? lugar() : lugar);
+      const lg = typeof lugar === 'function' ? lugar() : lugar;
+      const r = b.dataset.a === 'galeria' ? await elegirGaleria(lg) : await abrirCamara(titulo, lg);
       if (r) { obj.foto = r.foto; obj.ts = r.ts; pintar(); }
     });
   };
@@ -777,6 +798,11 @@ function bloqueFoto(sel, obj, obligatoria, titulo, lugar) {
 }
 
 /* ---------- detalle ---------- */
+async function abrirInicial() {
+  const id = ID_INICIAL; ID_INICIAL = '';
+  await vDetalle(id);
+  if (IMPRIMIR_INICIAL && esFiscal() && S.det && S.det.s.tipo === 'ORDEN_SERVICIO') { IMPRIMIR_INICIAL = false; imprimirOS(id); }
+}
 async function vDetalle(id) {
   S.pantalla = 'detalle';
   pantalla(true, `<div id="det">${SPIN}</div>`);
