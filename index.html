@@ -129,6 +129,10 @@
   .banda-prueba{background:var(--am);color:var(--az);font-size:14px;padding:8px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .banda-prueba b{font-weight:800}.banda-prueba button{margin-left:auto;background:var(--az);color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
   .acc-f{margin-top:10px;border-top:1px solid var(--bo);padding-top:10px}.acc-f label{font-size:13px;margin-top:6px}
+  .modal{position:fixed;inset:0;background:rgba(21,50,68,.6);z-index:14;display:flex;align-items:flex-end;justify-content:center}
+  .modal-c{background:var(--fo);width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:20px 18px 24px}
+  .modal-c h2{margin:0 0 8px}.modal-c .btn{margin-top:10px}.card.sim{cursor:default}
+  @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .piso{margin-bottom:8px}
   .piso-t{width:100%;display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--az);border-radius:12px;padding:14px 16px;font:inherit;font-size:17px;font-weight:700;color:var(--az);text-align:left;cursor:pointer;min-height:56px}
   .piso-t > span:first-child{flex:1}.piso-t b{color:#0a7a52;font-weight:700;font-size:14px}
@@ -646,7 +650,7 @@ function card(s) {
   const e = estadoVisible(s);
   const titulo = s.tipo === 'RECLAMO' ? s.categoria : s.asunto;
   return `<div class="card ${s.urgente || vencida(s) ? 'urg' : ''}" onclick="vDetalle('${esc(s.id)}')">
-    <div class="c1"><b>${esc(idVisible(s))}</b><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''}</div>
+    <div class="c1"><b>${esc(idVisible(s))}</b><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''}${s.adhesiones ? `<span class="badge">${s.adhesiones + 1} personas</span>` : ''}</div>
     <div class="c2">${esc(titulo)}</div>
     <div class="c3">${esc(TIPO_N[s.tipo] || s.tipo)} · ${esc(s.sector ? caminoDe(s) : efCorto(s.efector))}</div>
     <div class="c4"><span>${fh(s.alta)} · ${esc(s.creadoNombre)}</span>${esSolicitante() ? '' : reloj(s)}</div></div>`;
@@ -773,10 +777,42 @@ async function enviarSolicitud() {
   if (!f.foto) return toast('Tenés que sacar una foto para completar la solicitud', true);
   const b = $('#pSig'); b.disabled = true; ocupado(true);
   try {
+    if (!f.forzarNueva) {
+      const sim = await call('similares', { sectorId: f.sectorId, categoria: f.categoria, efector: f.ef });
+      if (sim.length) { ocupado(false); b.disabled = false; return mostrarSimilares(sim); }
+    }
     const r = await call('crear', { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion: f.desc, foto: f.foto });
-    toast('Listo: se cargó ' + r.id); S.tab = 'pend'; vHome();
+    toast('Listo: se cargó ' + r.id); S.tab = S.tab || 'pend'; vHome();
   } catch (e) { toast(e.message, true); b.disabled = false; }
   finally { ocupado(false); }
+}
+/** Ya hay una solicitud abierta en el mismo lugar: ¿es el mismo problema? */
+function mostrarSimilares(sim) {
+  const f = S.form;
+  const hoy = new Date().toDateString();
+  const cuando = t => (new Date(t).toDateString() === hoy ? 'hoy ' : fh(t).split(' ')[0] + ' ') + new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const m = document.createElement('div'); m.id = 'modalSim'; m.className = 'modal';
+  m.innerHTML = `<div class="modal-c" role="dialog" aria-modal="true" aria-labelledby="simT">
+    <h2 id="simT">¿Es el mismo problema?</h2>
+    <p class="ayuda" style="margin-top:0">Ya hay ${sim.length === 1 ? 'una solicitud abierta' : 'solicitudes abiertas'} en este lugar. Si es lo mismo, sumate: la empresa ya está avisada y no se cuenta como un problema nuevo.</p>
+    ${sim.map(x => `<div class="card sim ${x.mismaCategoria ? 'urg' : ''}"><div class="c1"><b>#${esc(x.id)}</b>${x.mismaCategoria ? '<span class="badge b-rojo">Mismo motivo</span>' : ''}</div>
+      <div class="c2">${esc(x.categoria)}</div>
+      <div class="c3">${esc(x.sector)} · cargada ${cuando(x.alta)} · ${x.personas === 1 ? 'la reportó 1 persona' : 'la reportaron ' + x.personas + ' personas'}</div>
+      ${x.descripcion ? `<div class="c3">"${esc(x.descripcion)}"</div>` : ''}
+      ${x.mia ? '<p class="ayuda" style="margin:6px 0 0">Esta ya la reportaste vos.</p>' : `<button class="btn cta" style="margin-top:8px" data-adh="${esc(x.id)}">Sí, es este: sumarme</button>`}</div>`).join('')}
+    <button class="btn sec" id="simNueva">No, es otro problema: cargar nueva</button>
+    <button class="btn sec" id="simCancel">Cancelar</button></div>`;
+  document.body.appendChild(m);
+  const cerrar = () => m.remove();
+  $('#simCancel').onclick = cerrar;
+  $('#simNueva').onclick = () => { cerrar(); f.forzarNueva = true; enviarSolicitud(); };
+  m.querySelectorAll('[data-adh]').forEach(b => b.onclick = async () => {
+    b.disabled = true; ocupado(true);
+    try {
+      const r = await call('adherir', { id: b.dataset.adh, foto: f.foto, comentario: f.desc });
+      cerrar(); toast('Listo: te sumaste a #' + r.id + '. No se carga como un problema nuevo.'); vHome();
+    } catch (e) { toast(e.message, true); b.disabled = false; } finally { ocupado(false); }
+  });
 }
 
 function vNuevoFormal(tipo) {
@@ -949,6 +985,7 @@ function pintarDetalle() {
   const { s, acciones, historial } = S.det;
   const e = estadoVisible(s), sol = esSolicitante();
   const filas = [['Tipo', TIPO_N[s.tipo]], ['Cargado por', s.creadoNombre || s.creadoPor], ['Ubicación', caminoDe(s)]];
+  if (s.adhesiones) filas.push(['Reportado por', (s.adhesiones + 1) + ' personas (cuenta como un solo problema)']);
   if (s.sector && !sol) filas.push(['Área', (s.tipoArea ? 'Área ' + s.tipoArea.toLowerCase() : 'Sin área') + (s.asistencial ? ' · ' + (s.asistencial === 'SI' ? 'asistencial' : 'no asistencial') : '')]);
   if (s.tipo === 'RECLAMO') filas.push(['Problema', s.categoria + (s.urgente ? ' (urgente)' : '')]); else filas.push(['Asunto', s.asunto]);
   if (s.descripcion) filas.push(['Detalle', s.descripcion]);
