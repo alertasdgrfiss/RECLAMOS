@@ -133,6 +133,14 @@
   .modal-c{background:var(--fo);width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:20px 18px 24px}
   .modal-c h2{margin:0 0 8px}.modal-c .btn{margin-top:10px}.card.sim{cursor:default}
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
+  .enc-p{font-weight:700;margin:14px 0 6px}
+  .sat{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 8px}
+  .sat button{border:2px solid transparent;border-radius:12px;padding:8px 2px 7px;background:var(--c);color:#153244;font:inherit;font-size:11.5px;font-weight:600;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;min-height:86px}
+  .sat button span{font-size:30px;line-height:1}
+  .sat button.on{border-color:#153244;box-shadow:0 0 0 3px var(--am)}
+  .sat.elegido button:not(.on){opacity:.45}
+  .enc-fd{margin:10px 0 0}.enc-fd img{width:100%;max-height:220px;object-fit:cover;border-radius:10px}
+  .enc-fin{text-align:center;padding:6px 0}.enc-fin .big{font-size:54px;line-height:1.1}
   .piso{margin-bottom:8px}
   .piso-t{width:100%;display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--az);border-radius:12px;padding:14px 16px;font:inherit;font-size:17px;font-weight:700;color:var(--az);text-align:left;cursor:pointer;min-height:56px}
   .piso-t > span:first-child{flex:1}.piso-t b{color:#0a7a52;font-weight:700;font-size:14px}
@@ -253,7 +261,7 @@ const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESU
 const TIPO_N = { RECLAMO: 'Solicitud de limpieza', ORDEN_SERVICIO: 'Orden de servicio', NOTA_PEDIDO: 'Nota de pedido' };
 const ROL_N = { SOLICITANTE: 'Solicitante', FISCAL: 'Fiscal', EMPRESA: 'Empresa', OPERARIO: 'Operario/a de limpieza', ADMIN: 'Administración' };
 const CUMP_N = { EN_PLAZO: 'Cumplido en término', FUERA_DE_PLAZO: 'Fuera de término' };
-const CIERRE_N = { CONFORME: 'Conforme del solicitante', FISCAL_APROBO: 'Validado por el fiscal', AUTOMATICO: 'Automático', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida' };
+const CIERRE_N = { CONFORME: 'Conforme del solicitante', FISCAL_APROBO: 'Validado por el fiscal', AUTOMATICO: 'Automático', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida', NO_CONFORME: 'No quedó bien: se abrió un ticket nuevo' };
 const SPIN = '<div class="spin"></div>';
 
 /* ---------- utilidades ---------- */
@@ -606,6 +614,7 @@ async function cargarTab(silencioso) {
       actualizarConteos(data, incs);
     }
     pintarLista();
+    if (!term) encuestaPendiente(data);
   } catch (e) { const l = $('#lista'); if (l) l.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
 }
 function pintarLista() {
@@ -894,8 +903,10 @@ function modoCamara(vivo) {
   $('#camPrev').style.display = vivo ? 'none' : 'flex';
 }
 /** Achica la imagen y le agrega el sello con fecha, hora y lugar */
+/** Tamaño de las fotos que se guardan en Drive: lado mayor 1024 px y hasta ~180 KB cada una */
+const FOTO_LADO_MAX = 1024, FOTO_KB_MAX = 180;
 function fotoConSello(src, sw, sh, ts, lugar, extra) {
-  const k = Math.min(1, 1280 / Math.max(sw, sh));
+  const k = Math.min(1, FOTO_LADO_MAX / Math.max(sw, sh));
   const w = Math.round(sw * k), h = Math.round(sh * k);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h);
@@ -909,7 +920,10 @@ function fotoConSello(src, sw, sh, ts, lugar, extra) {
   g.fillStyle = 'rgba(21,50,68,.88)'; g.fillRect(w - tw - pad * 3, h - bh - pad, tw + pad * 2, bh);
   g.fillStyle = '#ffffff'; g.textBaseline = 'top';
   lineas.forEach((l, i) => g.fillText(l, w - pad * 2 - g.measureText(l).width, h - bh - pad + pad + i * lh));
-  return c.toDataURL('image/jpeg', 0.72);
+  // Compresión: baja la calidad hasta que la foto pese como máximo FOTO_KB_MAX
+  let q = 0.7, url = c.toDataURL('image/jpeg', q);
+  while (url.length * 0.75 > FOTO_KB_MAX * 1024 && q > 0.4) { q -= 0.08; url = c.toDataURL('image/jpeg', q); }
+  return url;
 }
 /** Solo para quien carga la solicitud: elegir una foto de la galería */
 function elegirGaleria(lugar) {
@@ -1005,20 +1019,25 @@ function pintarDetalle() {
   else if (s.cumplimiento) filas.push(['Cumplimiento', CUMP_N[s.cumplimiento] || s.cumplimiento]);
   if (s.cierreTipo && !sol) filas.push(['Cierre', (CIERRE_N[s.cierreTipo] || s.cierreTipo) + (s.conformidadTs ? ' · ' + fh(s.conformidadTs) : '')]);
   if (s.obsFiscal && !sol) filas.push(['Obs. fiscal', s.obsFiscal]);
+  if (s.satisfaccion) filas.push([sol ? 'Tu calificación' : 'Satisfacción', satTxt(s.satisfaccion) + (s.comentarioSatisfaccion ? ' · "' + s.comentarioSatisfaccion + '"' : '')]);
   const fotos = (s.fotoAntes || s.fotoDespues) ? `<div class="fotos">
     <figure id="fa">${s.fotoAntes ? SPIN : 'Sin foto'}<figcaption>Antes</figcaption></figure>
     <figure id="fd">${s.fotoDespues ? SPIN : 'Sin foto'}<figcaption>${s.tipo === 'RECLAMO' ? 'Después' : 'Respuesta'}</figcaption></figure></div>` : '';
   $('#det').innerHTML = `<div class="panel">
     <div class="c1"><h2 style="margin:0 8px 0 0">${esc(idVisible(s))}</h2><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''} ${sol ? '' : reloj(s)}</div>
     <dl class="dl">${filas.map(f => `<dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>
-    ${s.ticketRef ? `<button class="btn sec" onclick="vDetalle('${esc(s.ticketRef)}')">Ver ticket #${esc(s.ticketRef)}</button>` : ''}
+    ${s.reabiertoComo ? `<p class="ayuda" style="margin:10px 0 4px">No quedó bien: se abrió un ticket nuevo.</p><button class="btn sec" onclick="vDetalle('${esc(s.reabiertoComo)}')">Ver ticket nuevo #${esc(s.reabiertoComo)}</button>` : ''}
+    ${s.ticketRef ? `<button class="btn sec" onclick="vDetalle('${esc(s.ticketRef)}')">${s.tipo === 'RECLAMO' ? 'Ver ticket anterior' : 'Ver ticket'} #${esc(s.ticketRef)}</button>` : ''}
     ${s.tipo === 'ORDEN_SERVICIO' && s.estado !== 'PRE_OS' && esFiscal() ? `<button class="btn sec" onclick="imprimirOS('${esc(s.id)}')">Imprimir OS</button>` : ''}${fotos}
-    ${s.fotoFolio ? `<div class="fotos"><figure id="ff">${SPIN}<figcaption>Folio firmado</figcaption></figure></div>` : ''}</div>
+    ${s.fotoFolio ? `<div class="fotos"><figure id="ff">${SPIN}<figcaption>Folio firmado</figcaption></figure></div>` : ''}
+    ${s.fotoReapertura ? `<div class="fotos"><figure id="fr">${SPIN}<figcaption>Cómo quedó (no conforme)</figcaption></figure></div>` : ''}</div>
     ${acciones.length ? `<div class="panel" id="acc">${botonesAccion(acciones, s)}</div>` : ''}
     ${sol ? '' : `<div class="panel"><h3 style="margin-top:0">Historial</h3><div class="hist">${historial.map(h => `<div><b>${fh(h.fecha)} · ${esc(h.accion.replace(/_/g, ' '))}</b><br>${esc(h.detalle)} <small>${esc(h.email)}</small></div>`).join('') || 'Sin movimientos'}</div></div>`}`;
   if (s.fotoAntes) cargarFoto(s.fotoAntes, '#fa', 'Antes');
   if (s.fotoDespues) cargarFoto(s.fotoDespues, '#fd', s.tipo === 'RECLAMO' ? 'Después' : 'Respuesta');
   if (s.fotoFolio) cargarFoto(s.fotoFolio, '#ff', 'Folio firmado');
+  if (s.fotoReapertura) cargarFoto(s.fotoReapertura, '#fr', 'Cómo quedó (no conforme)');
+  const enc = $('#encDet'); if (enc) armarEncuesta(enc, s, (sat, r) => { toast(sat >= 3 ? '¡Gracias! Cerramos la solicitud.' : 'Abrimos un ticket nuevo: #' + r.id); vDetalle(sat >= 3 ? s.id : r.id); });
 }
 async function cargarFoto(fileId, sel, cap) {
   try {
@@ -1035,7 +1054,7 @@ function botonesAccion(acc, s) {
   if (acc.includes('RESPONDER')) (s.tipo === 'NOTA_PEDIDO' ? fis : emp).push(`<button class="btn cta" onclick="formResponder()">Responder</button>`);
   if (acc.includes('CONFORMIDAD')) {
     const bot = `<p style="margin:0 0 4px;font-weight:700">¿Quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">👍 Quedó bien</button><button class="btn no" onclick="formNoConforme()">👎 Quedó mal</button></div>`;
-    (yoCreador && !esFiscal() ? sol : fis).push(bot);
+    if (yoCreador && !esFiscal()) sol.push(`<div id="encDet">${encuestaHTML()}</div>`); else fis.push(bot);
   }
   if (acc.includes('EMITIR_OS')) fis.push(`<p class="ayuda" style="margin:0 0 4px">Al emitir se le asigna el número correlativo y se notifica a la empresa. Después se asienta en el Libro (LO en hospitales, LNP en CeSAC).</p><button class="btn cta" onclick="emitirOS()">Emitir OS</button>`);
   if (acc.includes('FOLIO')) fis.push(`<button class="btn sec" onclick="formFolio()">Cargar folio firmado del Libro</button>`);
@@ -1097,9 +1116,75 @@ function responder() {
   const t = val('#tResp'); if (!t) return toast('Escribí la respuesta', true);
   accionSimple('responder', { texto: t, foto: S.resp.foto });
 }
-function conformidad(ok, com) { accionSimple('conformidad', { conforme: ok, comentario: com || '' }); }
+async function conformidad(ok, com) {
+  ocupado(true);
+  try { const r = await call('conformidad', { id: S.det.s.id, conforme: ok, comentario: com || '' }); toast(ok ? 'Hecho' : 'Se abrió el ticket nuevo #' + r.id); await vDetalle(ok ? S.det.s.id : r.id); }
+  catch (e) { toast(e.message, true); } finally { ocupado(false); }
+}
 function formNoConforme() {
-  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="500"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Reabrir (vuelve a la empresa, el plazo sigue)</button>`;
+  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="500"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Abrir ticket nuevo (vuelve a la empresa)</button>`;
+}
+/* ---------- encuesta de satisfacción (solicitante) ---------- */
+const SATISF = [[1, '😠', 'Muy insatisfecho', '#f9d3cf'], [2, '🙁', 'Insatisfecho', '#fde3c8'], [3, '😐', 'Neutral', '#eceff1'], [4, '🙂', 'Satisfecho', '#d6f0e0'], [5, '😄', 'Muy satisfecho', '#b3e3c5']];
+function satTxt(n) { const x = SATISF.find(y => y[0] === Number(n)); return x ? x[1] + ' ' + x[2] : ''; }
+function encuestaHTML() {
+  return `<p class="enc-p">¿Qué tan satisfecho/a quedaste con la limpieza?</p>
+    <div class="sat" role="radiogroup">${SATISF.map(x => `<button type="button" role="radio" aria-checked="false" data-sat="${x[0]}" style="--c:${x[3]}"><span aria-hidden="true">${x[1]}</span>${x[2]}</button>`).join('')}</div>
+    <div class="enc-mal"></div>`;
+}
+/** Arma la encuesta dentro de `cont`. Al enviar llama alTerminar(satisfaccion, respuesta) */
+function armarEncuesta(cont, s, alTerminar) {
+  const st = { foto: null, ts: 0, sat: 0 };
+  const grupo = cont.querySelector('.sat'), abajo = cont.querySelector('.enc-mal');
+  cont.querySelectorAll('[data-sat]').forEach(b => b.onclick = () => {
+    const antes = st.sat;
+    st.sat = Number(b.dataset.sat);
+    grupo.classList.add('elegido');
+    cont.querySelectorAll('[data-sat]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+    const mal = st.sat <= 2;
+    if (antes && (antes <= 2) === mal) return;           // mismo bloque: no se borra lo escrito
+    abajo.innerHTML = mal
+      ? `<label for="encCom">Contanos qué quedó mal</label><textarea id="encCom" maxlength="500" placeholder="Ej: quedó sucio el piso debajo de la camilla"></textarea>
+         <label>Foto de cómo quedó (obligatoria)</label><div id="encFoto"></div>
+         <button class="btn no" data-env>Enviar y abrir un pedido nuevo</button>
+         <p class="ayuda" style="margin-bottom:0">Se abre un ticket nuevo para que la empresa lo vuelva a resolver.</p>`
+      : `<button class="btn cta" data-env>Enviar</button>`;
+    if (mal) bloqueFoto('#encFoto', st, true, 'Foto de cómo quedó', '#' + s.id + ' · ' + lugarDe(s), true);
+    abajo.querySelector('[data-env]').onclick = async ev => {
+      const com = mal ? val('#encCom') : '';
+      if (mal && !com) return toast('Contanos qué quedó mal', true);
+      if (mal && !st.foto) return toast('Subí una foto de cómo quedó', true);
+      ev.target.disabled = true; ocupado(true);
+      try { const r = await call('conformidad', { id: s.id, satisfaccion: st.sat, comentario: com, foto: mal ? st.foto : null }); alTerminar(st.sat, r); }
+      catch (e) { toast(e.message, true); ev.target.disabled = false; }
+      finally { ocupado(false); }
+    };
+  });
+}
+/** Al entrar, si el solicitante tiene solicitudes terminadas sin calificar, se lo pregunta */
+function encuestaPendiente(data) {
+  if (!esSolicitante() || $('#modalEnc') || $('#modalSim')) return;
+  S.encOmitidas = S.encOmitidas || [];
+  const yo = String(S.ini.user.email || '').toLowerCase();
+  const s = data.find(x => x.tipo === 'RECLAMO' && x.estado === 'RESUELTO' && String(x.creadoPor).toLowerCase() === yo && !S.encOmitidas.includes(x.id));
+  if (!s) return;
+  const m = document.createElement('div'); m.id = 'modalEnc'; m.className = 'modal';
+  m.innerHTML = `<div class="modal-c" role="dialog" aria-modal="true" aria-labelledby="encT">
+    <h2 id="encT" style="margin-top:0">✅ Finalizamos tu solicitud</h2>
+    <p style="margin:0">Terminamos tu pedido de <b>${esc(s.categoria || s.asunto || 'limpieza')}</b> en <b>${esc(caminoDe(s))}</b> <span class="ayuda">(${esc(idVisible(s))})</span>.</p>
+    ${s.fotoDespues ? `<figure class="enc-fd" id="encFd">${SPIN}</figure>` : ''}
+    <div id="encMod">${encuestaHTML()}</div>
+    <button class="btn sec" id="encDesp" style="margin-top:6px">Responder más tarde</button></div>`;
+  document.body.appendChild(m);
+  if (s.fotoDespues) cargarFoto(s.fotoDespues, '#encFd', 'Así quedó');
+  const cerrar = () => m.remove();
+  $('#encDesp').onclick = () => { S.encOmitidas.push(s.id); cerrar(); };
+  armarEncuesta($('#encMod'), s, (sat, r) => {
+    m.querySelector('.modal-c').innerHTML = sat >= 3
+      ? `<div class="enc-fin"><div class="big">${SATISF[sat - 1][1]}</div><h2>¡Gracias por contarnos!</h2><p>Cerramos la solicitud <b>${esc(idVisible(s))}</b>.</p></div><button class="btn cta" id="encOk">Listo</button>`
+      : `<div class="enc-fin"><div class="big">🔄</div><h2>Abrimos un pedido nuevo</h2><p>Tu nuevo ticket es <b>${esc(idVisible(r))}</b>. La empresa ya fue avisada y tiene que volver a resolverlo. Te avisamos por mail cuando esté listo.</p></div><button class="btn cta" id="encOk">Entendido</button>`;
+    $('#encOk').onclick = () => { cerrar(); vHome(); };
+  });
 }
 function formCierreFiscal() {
   const s = S.det.s;
