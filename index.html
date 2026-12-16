@@ -134,11 +134,14 @@
   .modal-c h2{margin:0 0 8px}.modal-c .btn{margin-top:10px}.card.sim{cursor:default}
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .enc-p{font-weight:700;margin:14px 0 6px}
-  .sat{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 8px}
-  .sat button{border:2px solid transparent;border-radius:12px;padding:8px 2px 7px;background:var(--c);color:#153244;font:inherit;font-size:11.5px;font-weight:600;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;min-height:86px}
-  .sat button span{font-size:30px;line-height:1}
-  .sat button.on{border-color:#153244;box-shadow:0 0 0 3px var(--am)}
-  .sat.elegido button:not(.on){opacity:.45}
+  .sat{margin:0 auto 4px;max-width:420px}
+  .sat svg{width:100%;height:auto;display:block;overflow:visible}
+  .sat [data-sat]{cursor:pointer;transition:opacity .15s,transform .15s;transform-origin:220px 205px;outline:none}
+  .sat [data-sat]:focus-visible path{stroke:#153244;stroke-width:3}
+  .sat.elegido [data-sat]:not(.on){opacity:.35}
+  .sat [data-sat].on{transform:scale(1.04)}
+  .sat text{font-family:Archivo,Arial,sans-serif;font-size:15px;fill:#153244;font-weight:600}
+  .sat .sat-t{text-align:center;font-weight:700;font-size:17px;min-height:24px;margin-top:4px}
   .enc-fd{margin:10px 0 0}.enc-fd img{width:100%;max-height:220px;object-fit:cover;border-radius:10px}
   .enc-fin{text-align:center;padding:6px 0}.enc-fin .big{font-size:54px;line-height:1.1}
   .piso{margin-bottom:8px}
@@ -325,10 +328,28 @@ function borrarSesion() { S.token = null; store.del('rl_token'); }
 
 /* ---------- estructura ---------- */
 function encabezado(volver) {
-  return `<header class="top"><div class="izq">${volver ? `<button class="volver" onclick="vHome()" aria-label="Volver">${IC_VOLVER}</button>` : ''}
+  return `<header class="top"><div class="izq">${volver ? `<button class="volver" onclick="atras()" aria-label="Volver">${IC_VOLVER}</button>` : ''}
     <img src="${LOGO_BA_BLANCO}" alt="Buenos Aires Ciudad"></div>
     <div class="ef">${esc(efectorVisible())}</div></header>`;
 }
+/* ---------- botón "atrás" del celular: vuelve al inicio en vez de cerrar la app ---------- */
+let HIST_PUSH = false, HIST_IGNORAR = false;
+function asegurarHist() { if (!HIST_PUSH) { history.pushState({ app: 1 }, ''); HIST_PUSH = true; } }
+function cerrarCapas() {
+  let algo = false;
+  const cam = $('#cam'); if (cam && cam.style.display === 'flex') { const b = $('#camCancelar'); if (b) b.click(); algo = true; }
+  const z = $('#zoom'); if (z && z.style.display === 'flex') { z.style.display = 'none'; algo = true; }
+  ['modalEnc', 'modalSim'].forEach(id => { const m = document.getElementById(id); if (m) { m.remove(); algo = true; } });
+  return algo;
+}
+window.addEventListener('popstate', () => {
+  HIST_PUSH = false;
+  if (HIST_IGNORAR) { HIST_IGNORAR = false; return; }
+  if (cerrarCapas()) { if (S.pantalla !== 'home') asegurarHist(); return; }
+  if (S.ini && S.pantalla && S.pantalla !== 'home') vHome();
+});
+function atras() { if (HIST_PUSH) history.back(); else vHome(); }
+function soltarHist() { if (HIST_PUSH && S.pantalla === 'home') { HIST_PUSH = false; HIST_IGNORAR = true; history.back(); } }
 function pie() {
   const u = S.ini ? S.ini.user : null;
   return `<footer class="pie"><img src="${LOGO_DGRFISS_BLANCO}" alt="Buenos Aires Ciudad · DGRFISS">
@@ -339,6 +360,7 @@ function pantalla(volver, contenido) {
   const banda = u && u.rolReal === 'ADMIN' && u.rol !== 'ADMIN'
     ? `<div class="banda-prueba">Estás viendo la app como <b>${esc(ROL_N[u.rol] || u.rol)}</b><button onclick="volverAElegirRol()">Cambiar rol</button></div>` : '';
   app().innerHTML = encabezado(volver) + banda + `<main>${contenido}</main>` + pie(); window.scrollTo(0, 0);
+  if (volver) asegurarHist();
 }
 
 function pantallaError(paso, err) {
@@ -532,6 +554,7 @@ async function salir() {
 
 /* ---------- inicio ---------- */
 function vHome() {
+  if (HIST_PUSH) { HIST_PUSH = false; HIST_IGNORAR = true; history.back(); }   // saca la entrada "atrás" que ya no hace falta
   S.pantalla = 'home';
   const i = S.ini;
   const btns = [
@@ -811,7 +834,7 @@ function mostrarSimilares(sim) {
       ${x.mia ? '<p class="ayuda" style="margin:6px 0 0">Este ya lo reportaste vos.</p>' : `<button class="btn cta" style="margin-top:8px" data-adh="${esc(x.id)}">Sí, es lo mismo</button>`}</div>`).join('')}
     <button class="btn sec" id="simNueva">No, es otro problema: cargar nueva</button>
     <button class="btn sec" id="simCancel">Cancelar</button></div>`;
-  document.body.appendChild(m);
+  document.body.appendChild(m); asegurarHist();
   const cerrar = () => m.remove();
   $('#simCancel').onclick = cerrar;
   $('#simNueva').onclick = () => { cerrar(); f.forzarNueva = true; enviarSolicitud(); };
@@ -945,7 +968,7 @@ function abrirCamara(titulo, lugar) {
       toast('Este navegador no permite usar la cámara. Actualizá Chrome o Safari.', true); return resolve(null);
     }
     const cont = $('#cam'); $('#camTit').textContent = titulo || 'Sacá la foto';
-    cont.style.display = 'flex'; modoCamara(true);
+    cont.style.display = 'flex'; modoCamara(true); asegurarHist();
     let foto = null, ts = 0;
     const cerrar = r => { pararCamara(); cont.style.display = 'none'; resolve(r); };
     try { await iniciarCamara(); }
@@ -1054,7 +1077,9 @@ function botonesAccion(acc, s) {
   if (acc.includes('RESPONDER')) (s.tipo === 'NOTA_PEDIDO' ? fis : emp).push(`<button class="btn cta" onclick="formResponder()">Responder</button>`);
   if (acc.includes('CONFORMIDAD')) {
     const bot = `<p style="margin:0 0 4px;font-weight:700">¿Quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">👍 Quedó bien</button><button class="btn no" onclick="formNoConforme()">👎 Quedó mal</button></div>`;
-    if (yoCreador && !esFiscal()) sol.push(`<div id="encDet">${encuestaHTML()}</div>`); else fis.push(bot);
+    const rolU = S.ini.user.rol;
+    if (yoCreador && !['EMPRESA', 'OPERARIO'].includes(rolU)) sol.push(`<div id="encDet">${encuestaHTML()}</div>`);
+    else if (esFiscal()) fis.push(bot);
   }
   if (acc.includes('EMITIR_OS')) fis.push(`<p class="ayuda" style="margin:0 0 4px">Al emitir se le asigna el número correlativo y se notifica a la empresa. Después se asienta en el Libro (LO en hospitales, LNP en CeSAC).</p><button class="btn cta" onclick="emitirOS()">Emitir OS</button>`);
   if (acc.includes('FOLIO')) fis.push(`<button class="btn sec" onclick="formFolio()">Cargar folio firmado del Libro</button>`);
@@ -1125,22 +1150,57 @@ function formNoConforme() {
   $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="500"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Abrir ticket nuevo (vuelve a la empresa)</button>`;
 }
 /* ---------- encuesta de satisfacción (solicitante) ---------- */
-const SATISF = [[1, '😠', 'Muy insatisfecho', '#f9d3cf'], [2, '🙁', 'Insatisfecho', '#fde3c8'], [3, '😐', 'Neutral', '#eceff1'], [4, '🙂', 'Satisfecho', '#d6f0e0'], [5, '😄', 'Muy satisfecho', '#b3e3c5']];
+const SATISF = [[1, '😠', 'Muy insatisfecho', '#ef3b3f', '#a8191d'], [2, '🙁', 'Insatisfecho', '#f7963a', '#d4561f'], [3, '😐', 'Neutral', '#fad02c', '#d99a0b'], [4, '🙂', 'Satisfecho', '#8cc63f', '#4c8f1d'], [5, '😄', 'Muy satisfecho', '#39a845', '#1d6e2a']];
 function satTxt(n) { const x = SATISF.find(y => y[0] === Number(n)); return x ? x[1] + ' ' + x[2] : ''; }
+/** Carita dibujada (n = 1 a 5), centrada en cx,cy */
+function caraSVG(n, cx, cy, r, col, relleno) {
+  const ojo = r * 0.33, oy = cy - r * 0.22, my = cy + r * 0.36, mw = r * 0.48;
+  const curva = [-0.5, -0.28, 0, 0.3, 0.55][n - 1] * r;      // negativo = triste
+  const boca = n === 3
+    ? `<path d="M${cx - mw * 0.75} ${my - r * 0.06}h${mw * 1.5}" />`
+    : `<path d="M${cx - mw} ${my - curva * 0.35} Q${cx} ${my + curva} ${cx + mw} ${my - curva * 0.35}" />`;
+  return `<g fill="none" stroke="${col}" stroke-width="${r * 0.12}" stroke-linecap="round">
+    <circle cx="${cx}" cy="${cy}" r="${r}" ${relleno ? `fill="${relleno}"` : ''}/>
+    <circle cx="${cx - ojo}" cy="${oy}" r="${r * 0.07}" fill="${col}"/><circle cx="${cx + ojo}" cy="${oy}" r="${r * 0.07}" fill="${col}"/>${boca}</g>`;
+}
+/** Medidor de satisfacción en semicírculo, como el índice CSAT */
 function encuestaHTML() {
+  const CX = 220, CY = 205, R1 = 72, R2 = 168, gap = 2.2;
+  const pt = (r, a) => [CX + r * Math.cos(a * Math.PI / 180), CY - r * Math.sin(a * Math.PI / 180)];
+  const seg = SATISF.map((x, i) => {
+    const a1 = 180 - i * 36 - gap, a2 = 180 - (i + 1) * 36 + gap, am = (a1 + a2) / 2;
+    const [x1, y1] = pt(R2, a1), [x2, y2] = pt(R2, a2), [x3, y3] = pt(R1, a2), [x4, y4] = pt(R1, a1);
+    const [fx, fy] = pt((R1 + R2) / 2, am);
+    // Las puntas llevan el texto debajo; las del medio, por fuera del arco
+    const punta = i === 0 || i === 4;
+    let [lx, ly] = pt(R2 + 14, am), ancla = am > 100 ? 'end' : am < 80 ? 'start' : 'middle';
+    if (punta) { lx = pt((R1 + R2) / 2, am)[0]; ly = CY + 30; ancla = 'middle'; }
+    const lin = [x[2]];
+    const ty = am === 90 ? ly - 4 : ly;
+    return `<g data-sat="${x[0]}" role="radio" aria-checked="false" aria-label="${x[2]}" tabindex="0">
+      <path d="M${x1} ${y1} A${R2} ${R2} 0 0 1 ${x2} ${y2} L${x3} ${y3} A${R1} ${R1} 0 0 0 ${x4} ${y4}Z" fill="${x[3]}" stroke="${x[3]}" stroke-width="6" stroke-linejoin="round"/>
+      ${caraSVG(x[0], fx, fy, 19, x[4])}
+      <text text-anchor="${ancla}">${lin.map((l, k) => `<tspan x="${lx}" y="${ty + k * 16}">${l}</tspan>`).join('')}</text></g>`;
+  }).join('');
   return `<p class="enc-p">¿Qué tan satisfecho/a quedaste con la limpieza?</p>
-    <div class="sat" role="radiogroup">${SATISF.map(x => `<button type="button" role="radio" aria-checked="false" data-sat="${x[0]}" style="--c:${x[3]}"><span aria-hidden="true">${x[1]}</span>${x[2]}</button>`).join('')}</div>
+    <div class="sat" role="radiogroup" aria-label="Satisfacción"><svg viewBox="0 0 440 250" aria-hidden="false">${seg}
+      <circle cx="${CX}" cy="${CY}" r="56" fill="#5d6770"/><g class="sat-c">${caraSVG(3, CX, CY, 42, '#9aa3ab', '#e6e9ec')}</g></svg>
+      <div class="sat-t">Tocá una carita</div></div>
     <div class="enc-mal"></div>`;
 }
 /** Arma la encuesta dentro de `cont`. Al enviar llama alTerminar(satisfaccion, respuesta) */
 function armarEncuesta(cont, s, alTerminar) {
   const st = { foto: null, ts: 0, sat: 0 };
   const grupo = cont.querySelector('.sat'), abajo = cont.querySelector('.enc-mal');
+  cont.querySelectorAll('[data-sat]').forEach(b => b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.onclick(); } });
   cont.querySelectorAll('[data-sat]').forEach(b => b.onclick = () => {
     const antes = st.sat;
     st.sat = Number(b.dataset.sat);
     grupo.classList.add('elegido');
     cont.querySelectorAll('[data-sat]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+    const X = SATISF[st.sat - 1];
+    cont.querySelector('.sat-c').innerHTML = caraSVG(st.sat, 220, 205, 42, X[4], X[3]);
+    const t = cont.querySelector('.sat-t'); t.textContent = X[2]; t.style.color = X[4];
     const mal = st.sat <= 2;
     if (antes && (antes <= 2) === mal) return;           // mismo bloque: no se borra lo escrito
     abajo.innerHTML = mal
@@ -1163,7 +1223,7 @@ function armarEncuesta(cont, s, alTerminar) {
 }
 /** Al entrar, si el solicitante tiene solicitudes terminadas sin calificar, se lo pregunta */
 function encuestaPendiente(data) {
-  if (!esSolicitante() || $('#modalEnc') || $('#modalSim')) return;
+  if (['EMPRESA', 'OPERARIO'].includes(S.ini.user.rol) || $('#modalEnc') || $('#modalSim')) return;
   S.encOmitidas = S.encOmitidas || [];
   const yo = String(S.ini.user.email || '').toLowerCase();
   const s = data.find(x => x.tipo === 'RECLAMO' && x.estado === 'RESUELTO' && String(x.creadoPor).toLowerCase() === yo && !S.encOmitidas.includes(x.id));
@@ -1175,10 +1235,10 @@ function encuestaPendiente(data) {
     ${s.fotoDespues ? `<figure class="enc-fd" id="encFd">${SPIN}</figure>` : ''}
     <div id="encMod">${encuestaHTML()}</div>
     <button class="btn sec" id="encDesp" style="margin-top:6px">Responder más tarde</button></div>`;
-  document.body.appendChild(m);
+  document.body.appendChild(m); asegurarHist();
   if (s.fotoDespues) cargarFoto(s.fotoDespues, '#encFd', 'Así quedó');
   const cerrar = () => m.remove();
-  $('#encDesp').onclick = () => { S.encOmitidas.push(s.id); cerrar(); };
+  $('#encDesp').onclick = () => { S.encOmitidas.push(s.id); cerrar(); soltarHist(); };
   armarEncuesta($('#encMod'), s, (sat, r) => {
     m.querySelector('.modal-c').innerHTML = sat >= 3
       ? `<div class="enc-fin"><div class="big">${SATISF[sat - 1][1]}</div><h2>¡Gracias por contarnos!</h2><p>Cerramos la solicitud <b>${esc(idVisible(s))}</b>.</p></div><button class="btn cta" id="encOk">Listo</button>`
