@@ -284,7 +284,7 @@ const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESU
 const TIPO_N = { RECLAMO: 'Solicitud de limpieza', ORDEN_SERVICIO: 'Orden de servicio', NOTA_PEDIDO: 'Nota de pedido' };
 const ROL_N = { SOLICITANTE: 'Solicitante', FISCAL: 'Fiscal', EMPRESA: 'Empresa', OPERARIO: 'Operario/a de limpieza', ADMIN: 'Administración' };
 const CUMP_N = { EN_PLAZO: 'Cumplido en término', FUERA_DE_PLAZO: 'Fuera de término' };
-const CIERRE_N = { CONFORME: 'Conforme del solicitante', FISCAL_APROBO: 'Validado por el fiscal', AUTOMATICO: 'Automático', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida', NO_CONFORME: 'No quedó bien: se abrió un ticket nuevo' };
+const CIERRE_N = { CONFORME: 'Conforme del solicitante', FISCAL_APROBO: 'Validado por el fiscal', AUTOMATICO: 'Automático', FISCAL: 'Cierre del fiscal', RESPUESTA: 'Respondida', AUTO_NEUTRAL: 'Sin calificación: Neutral automático', NO_CONFORME: 'No quedó bien: se abrió un ticket nuevo' };
 const SPIN = '<div class="spin"></div>';
 
 /* ---------- utilidades ---------- */
@@ -1462,6 +1462,7 @@ function encuestaPendiente(data) {
     <p style="margin:0">Terminamos tu pedido de <b>${esc(s.categoria || s.asunto || 'limpieza')}</b> en <b>${esc(caminoDe(s))}</b> <span class="ayuda">(${esc(idVisible(s))})</span>.</p>
     ${s.fotoDespues ? `<figure class="enc-fd" id="encFd">${SPIN}</figure>` : ''}
     <div id="encMod">${encuestaHTML()}</div>
+    <p class="ayuda" style="margin:4px 0 0;text-align:center">Si no calificás en ${dur(S.ini.minCalif || 60)}, queda como Neutral.</p>
     <button class="btn sec" id="encDesp" style="margin-top:6px">Responder más tarde</button></div>`;
   document.body.appendChild(m); asegurarHist();
   if (s.fotoDespues) cargarFoto(s.fotoDespues, '#encFd', 'Así quedó');
