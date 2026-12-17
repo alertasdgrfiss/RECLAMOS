@@ -230,11 +230,17 @@
   .barra-cal span{display:block;height:100%}
   #zoom{position:fixed;inset:0;background:rgba(12,36,43,.92);display:none;align-items:center;justify-content:center;z-index:30}
   #zoom img{max-width:96%;max-height:96%}
+  /* Envíos en segundo plano */
+  #cola{position:fixed;left:12px;bottom:12px;z-index:21;background:var(--az);color:var(--bl);border-radius:20px;padding:8px 14px;font-size:13px;font-weight:700;display:none;align-items:center;gap:8px;box-shadow:0 4px 14px rgba(21,50,68,.25);cursor:pointer}
+  #cola .dotp{width:8px;height:8px;border-radius:50%;background:var(--am);animation:lat 1s ease-in-out infinite alternate}
+  @keyframes lat{to{opacity:.3}}
+  .card.env{border-left-color:var(--am);cursor:default;opacity:.9}
 </style>
 </head>
 <body>
 <div id="app" style="flex:1;display:flex;flex-direction:column"><div class="spin"></div></div>
 <div id="toast"></div>
+<div id="cola" onclick="procesarCola(true)" title="Tocá para reintentar ahora"></div>
 <div id="print"></div>
 <div id="ocupado"><div class="spin"></div></div>
 <div id="cam"><div class="camtop"><span id="camTit">Sacá la foto</span></div>
@@ -300,9 +306,10 @@ function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.classNa
 function ocupado(on) { $('#ocupado').style.display = on ? 'flex' : 'none'; }
 
 /* ---------- conexión con el script ---------- */
-async function run(fn, ...args) {
+async function run(fn, ...args) { return runCon(30000, fn, ...args); }
+async function runCon(ms, fn, ...args) {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 30000);
+  const t = setTimeout(() => ctrl.abort(), ms);
   try {
     const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), signal: ctrl.signal, redirect: 'follow', credentials: 'omit' });
     if (!r.ok) throw new Error('Error del servidor (' + r.status + ')');
@@ -325,6 +332,73 @@ async function call(accion, datos) {
   return r.data;
 }
 function borrarSesion() { S.token = null; store.del('rl_token'); }
+
+/* ---------- envíos en segundo plano: la persona no espera ----------
+ * El pedido se guarda en el celular, la pantalla responde "Listo" al instante y se manda por detrás.
+ * Si falla por conexión o porque la app está saturada, se reintenta solo (también al volver internet o al reabrir la app).
+ * Cada envío lleva un código único (_uid): si llega dos veces, el servidor no lo duplica. */
+const COLA_K = 'rl_cola';
+function colaLeer() { try { return JSON.parse(store.get(COLA_K) || '[]'); } catch (e) { return []; } }
+function colaGuardar(c) { try { localStorage.setItem(COLA_K, JSON.stringify(c)); return true; } catch (e) { return false; } }
+function miEmail() { return String((S.ini && S.ini.user.email) || '').toLowerCase(); }
+function colaMia() { const yo = miEmail(); return yo ? colaLeer().filter(x => x.email === yo) : []; }
+function enCola(accion, id) { return colaMia().some(x => x.accion === accion && x.datos.id === id); }
+function uidNuevo() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+/** Guarda el envío y lo manda por detrás. Devuelve false si el celular no tiene lugar (entonces se manda al momento). */
+function encolar(accion, datos, etiqueta) {
+  if (!miEmail()) return false;
+  const d = Object.assign({}, datos, { _uid: uidNuevo(), _t: Date.now() });
+  if (S.como) d._como = S.como;
+  const c = colaLeer();
+  c.push({ uid: d._uid, accion, datos: d, etiqueta, email: miEmail(), intentos: 0, proximo: 0 });
+  if (!colaGuardar(c)) return false;
+  pintarCola(); setTimeout(() => procesarCola(true), 50);
+  return true;
+}
+function quitarDeCola(uid) { colaGuardar(colaLeer().filter(x => x.uid !== uid)); }
+function pintarCola() {
+  const el = $('#cola'); if (!el) return;
+  const n = colaMia().length;
+  el.innerHTML = n ? `<span class="dotp"></span>Enviando ${n === 1 ? '1 pendiente' : n + ' pendientes'}…` : '';
+  el.style.display = n ? 'flex' : 'none';
+}
+/** Errores de conexión o saturación: vale la pena reintentar. Los demás son de la regla (ej.: ya la cerró otro). */
+function reintentable(m) {
+  return /TIMEOUT|EN_PROCESO|Sin conexión|Error del servidor|mucha gente|Failed|Load failed|NetworkError|JSON|Unexpected|Sin respuesta/i.test(String(m || ''));
+}
+let COLA_OCUPADA = false;
+async function procesarCola(forzar) {
+  if (COLA_OCUPADA || !S.token || !S.ini) return;
+  COLA_OCUPADA = true;
+  try {
+    for (const it of colaMia()) {
+      if (forzar !== true && it.proximo > Date.now()) continue;
+      let r;
+      try { r = await runCon(120000, 'api', S.token, it.accion, it.datos); }
+      catch (e) { r = { ok: false, error: e.message }; }
+      if (r && r.ok) { quitarDeCola(it.uid); avisoEnviado(it, r.data); continue; }
+      const m = r ? r.error : 'Sin respuesta';
+      if (m === 'SESION') break;                                   // al volver a ingresar se sigue enviando
+      if (reintentable(m)) {
+        const c = colaLeer(), x = c.find(y => y.uid === it.uid);
+        if (x) { x.intentos++; x.proximo = Date.now() + Math.min(120000, 10000 * Math.pow(2, x.intentos - 1)); colaGuardar(c); }
+        if (!navigator.onLine) break;
+        continue;
+      }
+      quitarDeCola(it.uid);
+      toast('No se pudo enviar ' + it.etiqueta + ': ' + m, true);
+    }
+  } finally { COLA_OCUPADA = false; pintarCola(); }
+}
+function avisoEnviado(it, data) {
+  if (it.accion === 'crear') toast('Tu solicitud quedó cargada: #' + data.id);
+  else if (it.accion === 'conformidad' && Number(it.datos.satisfaccion) <= 2) toast('Se abrió el pedido nuevo #' + data.id);
+  else toast('Enviado: ' + it.etiqueta);
+  if (S.pantalla === 'home' && S.tab && !['tab', 'norma', 'acc'].includes(S.tab)) cargarTab(true);
+}
+window.addEventListener('online', () => procesarCola(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) procesarCola(); });
+setInterval(() => procesarCola(), 15000);
 
 /* ---------- estructura ---------- */
 function encabezado(volver) {
@@ -513,6 +587,7 @@ const ROLES_PRUEBA = [
   ['FISCAL', 'Fiscal', 'Control por excepción, incumplimientos y OS']
 ];
 function entrar() {
+  pintarCola(); setTimeout(() => procesarCola(true), 500);
   const real = S.ini.user.rolReal || S.ini.user.rol;
   if (real === 'ADMIN' && !sessionStorage.getItem('rl_rol_ok')) return vElegirRol();
   if (ID_INICIAL) abrirInicial(); else vHome();
@@ -649,8 +724,16 @@ function pintarLista() {
       (incs.length ? `<div class="grupo-t" style="margin-top:18px">Incumplimientos a tratar (${incs.length})</div>` + incs.map(cardInc).join('') : '');
     return;
   }
-  if (!S.lista.length) { l.innerHTML = `<p class="vacio">${VACIO_TAB[S.tab] || 'No hay solicitudes.'}</p>`; return; }
-  l.innerHTML = S.lista.map(card).join('');
+  const env = cardsEnvio();
+  const lista = S.lista.filter(s => !enCola('resolver', s.id) && !enCola('conformidad', s.id));
+  if (!lista.length && !env) { l.innerHTML = `<p class="vacio">${VACIO_TAB[S.tab] || 'No hay solicitudes.'}</p>`; return; }
+  l.innerHTML = env + lista.map(card).join('');
+}
+/** Solicitudes que todavía se están enviando por detrás */
+function cardsEnvio() {
+  if (!['curso', 'pend'].includes(S.tab)) return '';
+  return colaMia().filter(x => x.accion === 'crear').map(x => `<div class="card env"><div class="c1"><b>Nueva</b><span class="badge b-am">Enviando…</span></div>
+    <div class="c2">${esc(catNombre(x.datos.categoria))}</div><div class="c3">${esc(efCorto(x.datos.efector))}</div><div class="c4"><span>${fh(x.datos._t)}</span></div></div>`).join('');
 }
 function cardInc(i) {
   return `<div class="card inc ${i.gravedad === 'GRAVE' ? 'urg' : ''}" id="inc-${esc(i.id)}">
@@ -827,18 +910,28 @@ function pintarSecLista() {
 async function enviarSolicitud() {
   const f = S.form;
   if (!f.foto) return toast('Tenés que sacar una foto para completar la solicitud', true);
-  const b = $('#pSig'); b.disabled = true; ocupado(true);
-  try {
-    if (!f.forzarNueva) {
-      const sim = await call('similares', { sectorId: f.sectorId, categoria: f.categoria, efector: f.ef });
-      if (sim.length) { ocupado(false); b.disabled = false; return mostrarSimilares(sim); }
-    }
-    const gen = String(f.sectorId).startsWith('GEN|');
-    const descripcion = gen ? [String(f.dondeTxt).trim(), String(f.desc || '').trim()].filter(Boolean).join(' — ') : f.desc;
-    const r = await call('crear', { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion, foto: f.foto });
-    store.set('rl_ultimo_ef', f.ef);
-    toast('Listo: se cargó ' + r.id); S.tab = S.tab || 'pend'; vHome();
-  } catch (e) { toast(e.message, true); b.disabled = false; }
+  const b = $('#pSig'); b.disabled = true;
+  if (!f.forzarNueva) {
+    // ¿ya hay una igual en ese lugar? Si tarda más de 8 segundos, se sigue sin preguntar
+    ocupado(true);
+    let sim = [];
+    try { sim = await Promise.race([call('similares', { sectorId: f.sectorId, categoria: f.categoria, efector: f.ef }), new Promise(r => setTimeout(() => r([]), 8000))]); }
+    catch (e) { sim = []; }
+    ocupado(false);
+    if (sim && sim.length) { b.disabled = false; return mostrarSimilares(sim); }
+  }
+  const gen = String(f.sectorId).startsWith('GEN|');
+  const descripcion = gen ? [String(f.dondeTxt).trim(), String(f.desc || '').trim()].filter(Boolean).join(' — ') : f.desc;
+  const datos = { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion, foto: f.foto };
+  store.set('rl_ultimo_ef', f.ef);
+  if (encolar('crear', datos, 'la solicitud "' + catNombre(f.categoria) + '"')) {
+    S.tab = S.tab || 'pend'; vHome();
+    return toast('¡Listo! Recibimos tu solicitud. Se termina de enviar sola.');
+  }
+  // el celular no tiene lugar para guardarla: se manda al momento, como antes
+  ocupado(true);
+  try { const r = await call('crear', datos); toast('Listo: se cargó ' + r.id); S.tab = S.tab || 'pend'; vHome(); }
+  catch (e) { toast(e.message, true); b.disabled = false; }
   finally { ocupado(false); }
 }
 /** Ya hay una solicitud abierta en el mismo lugar: ¿es el mismo problema? */
@@ -1077,13 +1170,17 @@ function pintarDetalle() {
     ${s.tipo === 'ORDEN_SERVICIO' && s.estado !== 'PRE_OS' && esFiscal() ? `<button class="btn sec" onclick="imprimirOS('${esc(s.id)}')">Imprimir OS</button>` : ''}${fotos}
     ${s.fotoFolio ? `<div class="fotos"><figure id="ff">${SPIN}<figcaption>Folio firmado</figcaption></figure></div>` : ''}
     ${s.fotoReapertura ? `<div class="fotos"><figure id="fr">${SPIN}<figcaption>Cómo quedó (no conforme)</figcaption></figure></div>` : ''}</div>
-    ${acciones.length ? `<div class="panel" id="acc">${botonesAccion(acciones, s)}</div>` : ''}
+    ${enCola('resolver', s.id) || enCola('conformidad', s.id) ? '<div class="panel"><p style="margin:0">⏳ Ya registramos tu respuesta. Se está terminando de enviar.</p></div>'
+      : acciones.length ? `<div class="panel" id="acc">${botonesAccion(acciones, s)}</div>` : ''}
     ${sol ? '' : `<div class="panel"><h3 style="margin-top:0">Historial</h3><div class="hist">${historial.map(h => `<div><b>${fh(h.fecha)} · ${esc(h.accion.replace(/_/g, ' '))}</b><br>${esc(h.detalle)} <small>${esc(h.email)}</small></div>`).join('') || 'Sin movimientos'}</div></div>`}`;
   if (s.fotoAntes) cargarFoto(s.fotoAntes, '#fa', 'Antes');
   if (s.fotoDespues) cargarFoto(s.fotoDespues, '#fd', s.tipo === 'RECLAMO' ? 'Después' : 'Respuesta');
   if (s.fotoFolio) cargarFoto(s.fotoFolio, '#ff', 'Folio firmado');
   if (s.fotoReapertura) cargarFoto(s.fotoReapertura, '#fr', 'Cómo quedó (no conforme)');
-  const enc = $('#encDet'); if (enc) armarEncuesta(enc, s, (sat, r) => { toast(sat >= 3 ? '¡Gracias! Cerramos la solicitud.' : 'Abrimos un ticket nuevo: #' + r.id); vDetalle(sat >= 3 ? s.id : r.id); });
+  const enc = $('#encDet'); if (enc) armarEncuesta(enc, s, (sat, r) => {
+    if (!r) { toast(sat >= 3 ? '¡Gracias! Cerramos la solicitud.' : 'Gracias. Abrimos un pedido nuevo para que lo vuelvan a resolver.'); return vHome(); }
+    toast(sat >= 3 ? '¡Gracias! Cerramos la solicitud.' : 'Abrimos un ticket nuevo: #' + r.id); vDetalle(sat >= 3 ? s.id : r.id);
+  });
 }
 async function cargarFoto(fileId, sel, cap) {
   try {
@@ -1148,6 +1245,11 @@ function formResolver() {
 async function resolver() {
   if (!S.cierre.foto) return toast('Tenés que sacar la foto del lugar limpio para finalizar', true);
   if (Date.now() - S.cierre.ts > S.ini.fotoMaxMin * 60000) { S.cierre.foto = null; bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', '#' + S.det.s.id + ' · ' + lugarDe(S.det.s)); return toast('La foto tiene más de ' + S.ini.fotoMaxMin + ' minutos. Sacá una nueva.', true); }
+  const s = S.det.s;
+  if (encolar('resolver', { id: s.id, foto: S.cierre.foto, fotoTs: S.cierre.ts, comentario: val('#rCom') }, 'el cierre de ' + idVisible(s))) {
+    toast('¡Listo! Tarea finalizada. Se termina de enviar sola.');
+    return vHome();
+  }
   $('#rEnv').disabled = true;
   await accionSimple('resolver', { foto: S.cierre.foto, fotoTs: S.cierre.ts, comentario: val('#rCom') });
   const b = $('#rEnv'); if (b) b.disabled = false;
@@ -1237,8 +1339,11 @@ function armarEncuesta(cont, s, alTerminar) {
       const com = mal ? val('#encCom') : '';
       if (mal && !com) return toast('Contanos qué quedó mal', true);
       if (mal && !st.foto) return toast('Subí una foto de cómo quedó', true);
-      ev.target.disabled = true; ocupado(true);
-      try { const r = await call('conformidad', { id: s.id, satisfaccion: st.sat, comentario: com, foto: mal ? st.foto : null }); alTerminar(st.sat, r); }
+      ev.target.disabled = true;
+      const datos = { id: s.id, satisfaccion: st.sat, comentario: com, foto: mal ? st.foto : null };
+      if (encolar('conformidad', datos, 'tu calificación de ' + idVisible(s))) return alTerminar(st.sat, null);
+      ocupado(true);
+      try { const r = await call('conformidad', datos); alTerminar(st.sat, r); }
       catch (e) { toast(e.message, true); ev.target.disabled = false; }
       finally { ocupado(false); }
     };
@@ -1249,7 +1354,7 @@ function encuestaPendiente(data) {
   if (['EMPRESA', 'OPERARIO'].includes(S.ini.user.rol) || $('#modalEnc') || $('#modalSim')) return;
   S.encOmitidas = S.encOmitidas || [];
   const yo = String(S.ini.user.email || '').toLowerCase();
-  const s = data.find(x => x.tipo === 'RECLAMO' && x.estado === 'RESUELTO' && String(x.creadoPor).toLowerCase() === yo && !S.encOmitidas.includes(x.id));
+  const s = data.find(x => x.tipo === 'RECLAMO' && x.estado === 'RESUELTO' && String(x.creadoPor).toLowerCase() === yo && !S.encOmitidas.includes(x.id) && !enCola('conformidad', x.id));
   if (!s) return;
   const m = document.createElement('div'); m.id = 'modalEnc'; m.className = 'modal';
   m.innerHTML = `<div class="modal-c" role="dialog" aria-modal="true" aria-labelledby="encT">
@@ -1265,7 +1370,7 @@ function encuestaPendiente(data) {
   armarEncuesta($('#encMod'), s, (sat, r) => {
     m.querySelector('.modal-c').innerHTML = sat >= 3
       ? `<div class="enc-fin"><div class="big">${SATISF[sat - 1][1]}</div><h2>¡Gracias por contarnos!</h2><p>Cerramos la solicitud <b>${esc(idVisible(s))}</b>.</p></div><button class="btn cta" id="encOk">Listo</button>`
-      : `<div class="enc-fin"><div class="big">🔄</div><h2>Abrimos un pedido nuevo</h2><p>Tu nuevo ticket es <b>${esc(idVisible(r))}</b>. La empresa ya fue avisada y tiene que volver a resolverlo. Te avisamos por mail cuando esté listo.</p></div><button class="btn cta" id="encOk">Entendido</button>`;
+      : `<div class="enc-fin"><div class="big">🔄</div><h2>Abrimos un pedido nuevo</h2><p>${r ? 'Tu nuevo ticket es <b>' + esc(idVisible(r)) + '</b>. ' : ''}La empresa va a ser avisada y tiene que volver a resolverlo. Te avisamos por mail cuando esté listo.</p></div><button class="btn cta" id="encOk">Entendido</button>`;
     $('#encOk').onclick = () => { cerrar(); vHome(); };
   });
 }
