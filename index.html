@@ -135,6 +135,19 @@
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
+  .op .c1{margin-bottom:10px}
+  .op-t{border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:20px;line-height:1.2}
+  .op-t small{display:block;font-size:14px;font-weight:600;margin-top:2px}
+  .op-t.ok{background:#e3f4ea;color:#16704a}.op-t.mal{background:#fde4e1;color:#b42318}
+  .op-b{margin:0 0 14px}
+  .op-l{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--tx2)}
+  .op-q{font-size:24px;font-weight:800;line-height:1.2;margin-top:2px}
+  .op-d{font-size:16px;margin-top:4px;color:var(--tx2)}
+  .op-f{margin:0}.op-f img{width:100%;max-height:340px;object-fit:cover;border-radius:12px;display:block}.op-f figcaption{display:none}
+  .op-btn{font-size:20px;padding:16px}
+  .op-ya{font-size:20px;font-weight:800;margin:0 0 10px;text-align:center}
+  .op-mas summary{font-weight:700;cursor:pointer;font-size:15px}
+  .op-mas .dl{margin-top:10px}
   .sat{margin:0 auto 4px;max-width:420px}
   .sat svg{width:100%;height:auto;display:block;overflow:visible}
   .sat [data-sat]{cursor:pointer;transition:opacity .15s,transform .15s;transform-origin:220px 205px;outline:none}
@@ -1186,7 +1199,44 @@ async function vDetalle(id) {
   try { S.det = await call('detalle', { id }); pintarDetalle(); }
   catch (e) { const d = $('#det'); if (d) d.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
 }
+/* ---------- vista simple del operario: qué hay que hacer, dónde, cuánto tiempo tiene y la foto ---------- */
+function pintarDetalleOperario() {
+  const { s, acciones, historial } = S.det;
+  const e = estadoVisible(s);
+  const k = S.ini.categorias.find(c => c.nombre === s.categoria);
+  const p = partesSector({ nombre: s.sector || '' });
+  const abierta = ['ABIERTO', 'EN_CURSO'].includes(s.estado);
+  let tiempo = '';
+  if (abierta && s.venc) {
+    const diff = (s.venc - Date.now()) / 60000, hora = new Date(s.venc).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const hoy = new Date(s.venc).toDateString() === new Date().toDateString();
+    tiempo = diff >= 0
+      ? `<div class="op-t ok">⏱️ Tenés <b>${dur(diff)}</b><small>hasta las ${hora}${hoy ? '' : ' del ' + fh(s.venc).split(' ')[0]}</small></div>`
+      : `<div class="op-t mal">⏱️ <b>Vencida hace ${dur(diff)}</b><small>Hacela lo antes posible</small></div>`;
+  }
+  const extra = [['N° de solicitud', idVisible(s)], ['Edificio', s.efector], ['Cargada por', s.creadoNombre || s.creadoPor], ['Fecha de carga', fh(s.alta)]];
+  if (s.adhesiones) extra.push(['Reportada por', (s.adhesiones + 1) + ' personas']);
+  if (s.tipoArea) extra.push(['Tipo de área', 'Área ' + s.tipoArea.toLowerCase() + (s.asistencial ? ' · ' + (s.asistencial === 'SI' ? 'asistencial' : 'no asistencial') : '')]);
+  if (s.plazoMin) extra.push(['Plazo', dur(s.plazoMin) + ' · vence ' + fh(s.venc)]);
+  if (s.resueltoTs) extra.push(['Finalizada', fh(s.resueltoTs) + (s.resueltoPor ? ' · ' + s.resueltoPor : '')]);
+  if (s.comentario) extra.push(['Tu comentario', s.comentario]);
+  $('#det').innerHTML = `<div class="panel op">
+    <div class="c1"><span class="badge ${e[1]}">${esc(e[0])}</span>${s.urgente ? '<span class="badge b-rojo">Urgente</span>' : ''}</div>
+    ${tiempo}
+    <div class="op-b"><div class="op-l">Hay que hacer</div><div class="op-q">${k && k.emoji ? `<span aria-hidden="true">${esc(k.emoji)}</span> ` : ''}${esc(s.categoria)}</div>
+      ${s.descripcion ? `<div class="op-d">"${esc(s.descripcion)}"</div>` : ''}</div>
+    <div class="op-b"><div class="op-l">Dónde</div><div class="op-q">📍 ${esc(p.sec)}</div><div class="op-d">${esc([p.piso, efCorto(s.efector)].filter(Boolean).join(' · '))}</div></div>
+    ${s.fotoAntes ? `<figure class="op-f" id="fa">${SPIN}</figure>` : ''}
+    ${s.fotoDespues ? `<div class="op-l" style="margin-top:12px">Tu foto al terminar</div><figure class="op-f" id="fd">${SPIN}</figure>` : ''}</div>
+    ${enCola('resolver', s.id) ? '<div class="panel"><p style="margin:0">⏳ Ya registramos que terminaste. Se está terminando de enviar.</p></div>'
+      : acciones.includes('RESOLVER') ? `<div class="panel" id="acc"><p class="op-ya">¿Ya terminaste?</p><button class="btn cta op-btn" onclick="formResolver()">✅ Sí, terminé</button><div id="accForm"></div></div>` : ''}
+    <details class="panel op-mas"><summary>Más datos</summary><dl class="dl">${extra.map(f => `<dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>
+      <div class="hist">${historial.map(h => `<div><b>${fh(h.fecha)} · ${esc(h.accion.replace(/_/g, ' '))}</b><br>${esc(h.detalle)}</div>`).join('')}</div></details>`;
+  if (s.fotoAntes) cargarFoto(s.fotoAntes, '#fa', 'Foto del pedido');
+  if (s.fotoDespues) cargarFoto(s.fotoDespues, '#fd', 'Después');
+}
 function pintarDetalle() {
+  if (S.ini.user.rol === 'OPERARIO' && S.det.s.tipo === 'RECLAMO') return pintarDetalleOperario();
   const { s, acciones, historial } = S.det;
   const e = estadoVisible(s), sol = esSolicitante();
   const filas = [['Tipo', TIPO_N[s.tipo]], ['Cargado por', s.creadoNombre || s.creadoPor], ['Ubicación', caminoDe(s)]];
@@ -1283,6 +1333,7 @@ async function accionSimple(accion, extra) {
 function formResolver() {
   S.cierre = { foto: null, ts: 0 };
   document.querySelectorAll('button[onclick="formResolver()"]').forEach(x => x.style.display = 'none');
+  document.querySelectorAll('.op-ya').forEach(x => x.style.display = 'none');
   $('#accForm').innerHTML = `<label>Foto del lugar limpio (obligatoria)</label>
     <div id="rFoto"></div>
     <label for="rCom">Comentario (opcional)</label><textarea id="rCom" maxlength="100"></textarea>
