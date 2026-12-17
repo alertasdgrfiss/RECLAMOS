@@ -133,6 +133,7 @@
   .modal-c{background:var(--fo);width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:20px 18px 24px}
   .modal-c h2{margin:0 0 8px}.modal-c .btn{margin-top:10px}.card.sim{cursor:default}
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
+  .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
   .sat{margin:0 auto 4px;max-width:420px}
   .sat svg{width:100%;height:auto;display:block;overflow:visible}
@@ -406,6 +407,13 @@ function encabezado(volver) {
     <img src="${LOGO_BA_BLANCO}" alt="Buenos Aires Ciudad"></div>
     <div class="ef">${esc(efectorVisible())}</div></header>`;
 }
+/* ---------- contador de caracteres (descripciones de hasta 100) ---------- */
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || t.tagName !== 'TEXTAREA' || !t.maxLength || t.maxLength > 100) return;
+  let c = t.nextElementSibling;
+  if (!c || !c.classList.contains('cont')) { c = document.createElement('div'); c.className = 'cont'; t.after(c); }
+  c.textContent = t.value.length + '/' + t.maxLength; c.classList.toggle('lleno', t.value.length >= t.maxLength);
+});
 /* ---------- botón "atrás" del celular: vuelve al inicio en vez de cerrar la app ---------- */
 let HIST_PUSH = false, HIST_IGNORAR = false;
 function asegurarHist() { if (!HIST_PUSH) { history.pushState({ app: 1 }, ''); HIST_PUSH = true; } }
@@ -777,6 +785,31 @@ function caminoDe(s) {
   return [efCorto(s.efector), p.piso, p.sec].filter(Boolean).join(' › ');
 }
 function lugarDe(s) { return [s.sector, s.efector].filter(Boolean).join(' \u00b7 '); }
+function areaTxt(a) { const v = String(a || '').trim().toLowerCase(); return v ? 'Área ' + v : ''; }
+/** Líneas del sello de la solicitud (cuando ya se eligió el lugar) */
+function selloSolicitud() {
+  const f = S.form, x = S.ini.sectores.find(s => s.id === f.sectorId);
+  const p = x ? partesSector(x) : { sec: '', piso: '' };
+  const donde = String(f.sectorId || '').startsWith('GEN|') ? String(f.dondeTxt || '').trim().slice(0, 60) : p.sec;
+  return ['Solicitante: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, ''),
+    [efCorto(f.ef), p.piso, donde].filter(Boolean).join(' › ') + (x && x.area ? ' · ' + areaTxt(x.area) : '')];
+}
+/** Líneas del sello para fotos de un ticket ya cargado (cierre del operario, "no quedó bien") */
+function selloTicket(s, quien) {
+  return ['Solicitante: ' + (s.creadoNombre || '').replace(/ \(prueba como.*\)$/, '') + ' · #' + s.id,
+    caminoDe(s) + (s.tipoArea ? ' · ' + areaTxt(s.tipoArea) : ''),
+    quien ? quien : ''];
+}
+/** Vuelve a sellar una foto con las líneas finales (la fecha y hora siguen siendo las de cuando se sacó) */
+function resellar(obj, lineas) {
+  return new Promise(res => {
+    if (!obj || !obj.base) return res(obj && obj.foto);
+    const img = new Image();
+    img.onload = () => res(fotoConSello(img, img.naturalWidth, img.naturalHeight, obj.ts, lineas, obj.extra));
+    img.onerror = () => res(obj.foto);
+    img.src = obj.base;
+  });
+}
 function lugarForm() { const x = S.ini.sectores.find(s => s.id === S.form.sectorId); return [x ? x.nombre : '', S.form.ef].filter(Boolean).join(' \u00b7 '); }
 function partesSector(x) { const m = String(x.nombre).match(/^(.*) \(([^)]*)\)$/); return m ? { sec: m[1], piso: m[2] } : { sec: x.nombre, piso: '' }; }
 const IC_CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#153244" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -797,18 +830,19 @@ function vNuevo(tipo) {
     pasos: efs.length > 1 ? ['que', 'foto', 'ef', 'donde'] : ['que', 'foto', 'donde'] };
   pintarPaso();
 }
+function fotoOpc() { const k = S.ini.categorias.find(c => c.cod === S.form.categoria); return !!(k && k.fotoOpc); }
 function catNombre(cod) { const k = S.ini.categorias.find(c => c.cod === cod); return k ? k.nombre : ''; }
 function pasoListo() {
   const f = S.form, p = f.pasos[f.paso];
   const gen = String(f.sectorId || '').startsWith('GEN|');
-  return p === 'que' ? !!f.categoria : p === 'foto' ? !!f.foto : p === 'ef' ? !!(f.ef && f.grupo)
+  return p === 'que' ? !!f.categoria : p === 'foto' ? !!f.foto || (fotoOpc() && !!String(f.desc || '').trim()) : p === 'ef' ? !!(f.ef && f.grupo)
     : p === 'donde' ? !!f.sectorId && (!gen || !!String(f.dondeTxt || '').trim()) : true;
 }
 function pintarPaso() {
   const f = S.form, p = f.pasos[f.paso], n = f.pasos.length, ultimo = f.paso === n - 1;
-  const titulos = { que: '¿Qué pasa?', foto: 'Sacá una foto', ef: '¿En qué edificio?', donde: '¿Dónde es?' };
+  const titulos = { que: '¿Qué pasa?', foto: fotoOpc() ? 'Contanos qué falta' : 'Sacá una foto', ef: '¿En qué edificio?', donde: '¿Dónde es?' };
   const k = S.ini.categorias.find(c => c.cod === f.categoria);
-  const resumen = k ? `<p class="contexto">${k.emoji ? esc(k.emoji) + ' ' : ''}${esc(k.nombre)}${f.foto && p !== 'foto' ? ' · 📷 foto lista' : ''}${f.ef && p === 'donde' ? ' · ' + esc(efCorto(f.ef)) : ''}</p>` : '';
+  const resumen = k ? `<p class="contexto">${k.emoji ? esc(k.emoji) + ' ' : ''}${esc(k.nombre)}${f.foto && p !== 'foto' ? ' · 📷 foto lista' : ''}${!f.foto && f.desc && p !== 'foto' ? ' · ' + esc(String(f.desc).slice(0, 40)) : ''}${f.ef && p === 'donde' ? ' · ' + esc(efCorto(f.ef)) : ''}</p>` : '';
   let cuerpo = '';
   if (p === 'que') {
     // Mismas opciones para todos los edificios; los plazos se calculan al final según el lugar
@@ -817,8 +851,11 @@ function pintarPaso() {
       return `<button class="opc ${c.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(c.cod)}">${c.emoji ? `<span class="emo" aria-hidden="true">${esc(c.emoji)}</span>` : ''}<span class="opc-t">${esc(c.nombre)}${c.desc ? `<small>${esc(c.desc)}</small>` : ''}</span>${on ? IC_CHECK : ''}</button>`;
     }).join('')}</div>`;
   } else if (p === 'foto') {
-    cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Sacala ahora o elegila de la galería. Es obligatoria.</p><div id="fFoto"></div>
-      <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="1000" placeholder="Ej: derrame frente a la cama 4">${esc(f.desc)}</textarea>`;
+    cuerpo = fotoOpc()
+      ? resumen + `<label for="desc">¿Qué falta?</label><textarea id="desc" maxlength="100" placeholder="Ej: papel higiénico y jabón en el baño de mujeres">${esc(f.desc)}</textarea>
+        <label>Foto (opcional)</label><p class="ayuda" style="margin-top:0">Para insumos no hace falta foto: con escribir qué falta alcanza.</p><div id="fFoto"></div>`
+      : resumen + `<p class="ayuda" style="margin-top:0">Sacala ahora o elegila de la galería. Es obligatoria.</p><div id="fFoto"></div>
+      <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="Ej: derrame frente a la cama 4">${esc(f.desc)}</textarea>`;
   } else if (p === 'ef') {
     const gs = gruposEf();
     if (!f.grupo && gs.length === 1) f.grupo = gs[0].g;
@@ -845,9 +882,9 @@ function pintarPaso() {
   if (p === 'ef' && f.grupo) { if ($('#be')) $('#be').oninput = pintarEfLista; pintarEfLista(); }
   // Un toque en "qué pasa" y avanza solo a la foto
   document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { f.categoria = b.dataset.cat; f.paso++; pintarPaso(); });
-  if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; };
+  if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; const b = $('#pSig'); if (b && p === 'foto') b.disabled = !pasoListo(); };
   if (p === 'foto') {
-    bloqueFoto('#fFoto', f, true, 'Sacá la foto', () => [catNombre(f.categoria), f.ef ? efCorto(f.ef) : ''].filter(Boolean).join(' · '), true);
+    bloqueFoto('#fFoto', f, !fotoOpc(), 'Sacá la foto', () => ['Solicitante: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, ''), catNombre(f.categoria)], true);
     // cuando se carga la foto se habilita Continuar
     const obs = new MutationObserver(() => { const b = $('#pSig'); if (b) b.disabled = !pasoListo(); });
     obs.observe($('#fFoto'), { childList: true, subtree: true });
@@ -865,7 +902,7 @@ function pintarPaso() {
 function pintarDondeGen() {
   const f = S.form, el = $('#dondeGen'); if (!el) return;
   if (!String(f.sectorId || '').startsWith('GEN|')) { el.innerHTML = ''; return; }
-  el.innerHTML = `<label for="dTxt">¿Dónde es exactamente? (obligatorio)</label><textarea id="dTxt" maxlength="300" placeholder="Piso, sector, servicio u oficina. Ej: 2° piso, baño de mujeres junto al ascensor">${esc(f.dondeTxt)}</textarea>`;
+  el.innerHTML = `<label for="dTxt">¿Dónde es exactamente? (obligatorio)</label><textarea id="dTxt" maxlength="100" placeholder="Piso, sector, servicio u oficina. Ej: 2° piso, baño de mujeres junto al ascensor">${esc(f.dondeTxt)}</textarea>`;
   $('#dTxt').oninput = e => { f.dondeTxt = e.target.value; $('#pSig').disabled = !pasoListo(); };
 }
 const GRUPOS_EF = { BOLIVAR: ['Bolívar 1 – Ministerio', '🏛️'], HOSPITAL: ['Hospitales', '🏥'], CESAC: ['CeSAC', '🩺'], CEMAR: ['CEMAR', '🔬'], CMC: ['Casas de Medio Camino', '🏠'], OTRO: ['Otros edificios', '🏢'] };
@@ -909,8 +946,10 @@ function pintarSecLista() {
 }
 async function enviarSolicitud() {
   const f = S.form;
-  if (!f.foto) return toast('Tenés que sacar una foto para completar la solicitud', true);
+  if (!f.foto && !fotoOpc()) return toast('Tenés que sacar una foto para completar la solicitud', true);
   const b = $('#pSig'); b.disabled = true;
+  // Sello final: solicitante + establecimiento › piso › sector · área + fecha y hora de la foto
+  if (f.foto && f.base && !f.sellada) { f.foto = await resellar(f, selloSolicitud()); f.sellada = true; }
   if (!f.forzarNueva) {
     // ¿ya hay una igual en ese lugar? Si tarda más de 8 segundos, se sigue sin preguntar
     ocupado(true);
@@ -980,13 +1019,13 @@ function vNuevoFormal(tipo) {
     <input id="bs" type="text" placeholder="Escribí el sector, ej: guardia" autocomplete="off">
     <div id="secRes"></div><div id="secSel"></div>
     ${esRec ? `<label>¿Qué pasa?</label><div class="cats" id="cats"></div>` : `<label for="asunto">Asunto</label><input id="asunto" type="text" maxlength="150">`}
-    <label for="desc">${esRec ? 'Detalle (opcional)' : 'Detalle'}</label><textarea id="desc" maxlength="1000" placeholder="${esRec ? 'Ej: derrame frente a la cama 4' : ''}"></textarea>
+    <label for="desc">${esRec ? 'Detalle (opcional)' : 'Detalle'}</label><textarea id="desc" maxlength="100" placeholder="${esRec ? 'Ej: derrame frente a la cama 4' : ''}"></textarea>
     <label>Foto (opcional)</label>
     <div id="fFoto"></div>
     <button class="btn cta" id="bEnv" onclick="enviar()">Enviar</button></div>`);
   if ($('#ef')) $('#ef').onchange = e => { S.form.ef = e.target.value; S.form.sectorId = ''; pintarSel(); buscarSec(); };
   $('#bs').oninput = buscarSec;
-  bloqueFoto('#fFoto', S.form, false, 'Sacá la foto', () => lugarForm());
+  bloqueFoto('#fFoto', S.form, false, 'Sacá la foto', () => ['Solicitante: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, ''), lugarForm()]);
   buscarSec(); pintarCats();
 }
 function sectoresEf() { return S.ini.sectores.filter(x => x.ef === S.form.ef); }
@@ -1044,13 +1083,21 @@ function modoCamara(vivo) {
 /** Achica la imagen y le agrega el sello con fecha, hora y lugar */
 /** Tamaño de las fotos que se guardan en Drive: lado mayor 1024 px y hasta ~180 KB cada una */
 const FOTO_LADO_MAX = 1024, FOTO_KB_MAX = 180;
+/** Foto achicada sin sello (queda solo en el celular, para volver a sellarla cuando ya se sabe el lugar) */
+function fotoBase(src, sw, sh) {
+  const k = Math.min(1, FOTO_LADO_MAX / Math.max(sw, sh));
+  const c = document.createElement('canvas'); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+/** Sello de la foto: nombre, lugar (establecimiento › piso › sector · área) y fecha y hora. `lugar` puede ser texto o lista de líneas */
 function fotoConSello(src, sw, sh, ts, lugar, extra) {
   const k = Math.min(1, FOTO_LADO_MAX / Math.max(sw, sh));
   const w = Math.round(sw * k), h = Math.round(sh * k);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h);
-  const lineas = [(extra ? extra + ' · ' : '') + new Date(ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', '') + ' hs'];
-  if (lugar) lineas.push(lugar);
+  const lineas = (Array.isArray(lugar) ? lugar : [lugar]).filter(Boolean).map(String);
+  lineas.push((extra ? extra + ' · ' : '') + new Date(ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', '') + ' hs');
   let fs = Math.max(14, Math.round(w / 34));
   const medir = () => { g.font = '700 ' + fs + 'px Archivo, Arial, sans-serif'; return Math.max(...lineas.map(l => g.measureText(l).width)); };
   let tw = medir();
@@ -1071,7 +1118,7 @@ function elegirGaleria(lugar) {
     inp.onchange = () => {
       const file = inp.files && inp.files[0]; if (!file) return resolve(null);
       const url = URL.createObjectURL(file), img = new Image();
-      img.onload = () => { const ts = Date.now(); const foto = fotoConSello(img, img.naturalWidth, img.naturalHeight, ts, lugar, 'Cargada'); URL.revokeObjectURL(url); resolve({ foto, ts }); };
+      img.onload = () => { const ts = Date.now(); const foto = fotoConSello(img, img.naturalWidth, img.naturalHeight, ts, lugar, 'Cargada'); const base = fotoBase(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); resolve({ foto, ts, base, extra: 'Cargada' }); };
       img.onerror = () => { toast('No se pudo leer esa imagen.', true); resolve(null); };
       img.src = url;
     };
@@ -1085,7 +1132,7 @@ function abrirCamara(titulo, lugar) {
     }
     const cont = $('#cam'); $('#camTit').textContent = titulo || 'Sacá la foto';
     cont.style.display = 'flex'; modoCamara(true); asegurarHist();
-    let foto = null, ts = 0;
+    let foto = null, ts = 0, base = null;
     const cerrar = r => { pararCamara(); cont.style.display = 'none'; resolve(r); };
     try { await iniciarCamara(); }
     catch (e) {
@@ -1097,10 +1144,11 @@ function abrirCamara(titulo, lugar) {
       if (!v.videoWidth) return;
       ts = Date.now();
       foto = fotoConSello(v, v.videoWidth, v.videoHeight, ts, lugar);
+      base = fotoBase(v, v.videoWidth, v.videoHeight);
       $('#camImg').src = foto; modoCamara(false);
     };
     $('#camRepetir').onclick = () => { foto = null; modoCamara(true); };
-    $('#camUsar').onclick = () => cerrar({ foto, ts });
+    $('#camUsar').onclick = () => cerrar({ foto, ts, base, extra: '' });
     $('#camCancelar').onclick = () => cerrar(null);
     $('#camGirar').onclick = async () => {
       camFacing = camFacing === 'environment' ? 'user' : 'environment';
@@ -1117,10 +1165,10 @@ function bloqueFoto(sel, obj, obligatoria, titulo, lugar, galeria) {
       : galeria ? `<div class="fila2"><button class="btn sec" type="button" data-a="sacar">📷 Sacar foto</button><button class="btn sec" type="button" data-a="galeria">🖼️ Elegir de la galería</button></div>`
       : `<button class="btn sec" type="button" data-a="sacar">${obligatoria ? 'Abrir cámara' : 'Sacar foto'}</button>`;
     el.querySelectorAll('button').forEach(b => b.onclick = async () => {
-      if (b.dataset.a === 'quitar') { obj.foto = null; obj.ts = 0; return pintar(); }
+      if (b.dataset.a === 'quitar') { obj.foto = null; obj.ts = 0; obj.base = null; return pintar(); }
       const lg = typeof lugar === 'function' ? lugar() : lugar;
       const r = b.dataset.a === 'galeria' ? await elegirGaleria(lg) : await abrirCamara(titulo, lg);
-      if (r) { obj.foto = r.foto; obj.ts = r.ts; pintar(); }
+      if (r) { obj.foto = r.foto; obj.ts = r.ts; obj.base = r.base; obj.extra = r.extra; obj.sellada = false; pintar(); }
     });
   };
   pintar();
@@ -1219,7 +1267,7 @@ function formFolio() {
   $('#accForm').innerHTML = `<label for="fNum">N° de folio del Libro</label><input id="fNum" type="text" maxlength="30">
     <label>Foto del folio firmado</label><div id="fFolio"></div>
     <button class="btn cta" onclick="enviarFolio()">Marcar notificada en Libro</button>`;
-  bloqueFoto('#fFolio', S.folio, true, 'Foto del folio firmado', () => S.det.s.id + ' · Libro');
+  bloqueFoto('#fFolio', S.folio, true, 'Foto del folio firmado', () => ['Cargó: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, ''), S.det.s.id + ' · Libro']);
 }
 async function enviarFolio() {
   if (!val('#fNum')) return toast('Escribí el número de folio', true);
@@ -1237,14 +1285,14 @@ function formResolver() {
   document.querySelectorAll('button[onclick="formResolver()"]').forEach(x => x.style.display = 'none');
   $('#accForm').innerHTML = `<label>Foto del lugar limpio (obligatoria)</label>
     <div id="rFoto"></div>
-    <label for="rCom">Comentario (opcional)</label><textarea id="rCom" maxlength="500"></textarea>
+    <label for="rCom">Comentario (opcional)</label><textarea id="rCom" maxlength="100"></textarea>
     <button class="btn cta" id="rEnv" onclick="resolver()">Finalizar</button>`;
-  bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', '#' + S.det.s.id + ' · ' + lugarDe(S.det.s));
+  bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', selloTicket(S.det.s, 'Finalizó: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, '')));
   const b = $('#rFoto [data-a=sacar]'); if (b) b.click();   // se abre la cámara directo
 }
 async function resolver() {
   if (!S.cierre.foto) return toast('Tenés que sacar la foto del lugar limpio para finalizar', true);
-  if (Date.now() - S.cierre.ts > S.ini.fotoMaxMin * 60000) { S.cierre.foto = null; bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', '#' + S.det.s.id + ' · ' + lugarDe(S.det.s)); return toast('La foto tiene más de ' + S.ini.fotoMaxMin + ' minutos. Sacá una nueva.', true); }
+  if (Date.now() - S.cierre.ts > S.ini.fotoMaxMin * 60000) { S.cierre.foto = null; bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', selloTicket(S.det.s, 'Finalizó: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, ''))); return toast('La foto tiene más de ' + S.ini.fotoMaxMin + ' minutos. Sacá una nueva.', true); }
   const s = S.det.s;
   if (encolar('resolver', { id: s.id, foto: S.cierre.foto, fotoTs: S.cierre.ts, comentario: val('#rCom') }, 'el cierre de ' + idVisible(s))) {
     toast('¡Listo! Tarea finalizada. Se termina de enviar sola.');
@@ -1260,7 +1308,7 @@ function formResponder() {
     <label>Foto (opcional)</label>
     <div id="pFoto"></div>
     <button class="btn cta" onclick="responder()">Enviar respuesta</button>`;
-  bloqueFoto('#pFoto', S.resp, false, 'Sacá la foto', lugarDe(S.det.s));
+  bloqueFoto('#pFoto', S.resp, false, 'Sacá la foto', ['Cargó: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, ''), caminoDe(S.det.s) + (S.det.s.tipoArea ? ' · ' + areaTxt(S.det.s.tipoArea) : '')]);
 }
 function responder() {
   const t = val('#tResp'); if (!t) return toast('Escribí la respuesta', true);
@@ -1272,7 +1320,7 @@ async function conformidad(ok, com) {
   catch (e) { toast(e.message, true); } finally { ocupado(false); }
 }
 function formNoConforme() {
-  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="500"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Abrir ticket nuevo (vuelve a la empresa)</button>`;
+  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="100"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Abrir ticket nuevo (vuelve a la empresa)</button>`;
 }
 /* ---------- encuesta de satisfacción (solicitante) ---------- */
 const SATISF = [[1, '😠', 'Muy insatisfecho', '#ef3b3f', '#a8191d'], [2, '🙁', 'Insatisfecho', '#f7963a', '#d4561f'], [3, '😐', 'Neutral', '#fad02c', '#d99a0b'], [4, '🙂', 'Satisfecho', '#8cc63f', '#4c8f1d'], [5, '😄', 'Muy satisfecho', '#39a845', '#1d6e2a']];
@@ -1329,12 +1377,12 @@ function armarEncuesta(cont, s, alTerminar) {
     const mal = st.sat <= 2;
     if (antes && (antes <= 2) === mal) return;           // mismo bloque: no se borra lo escrito
     abajo.innerHTML = mal
-      ? `<label for="encCom">Contanos qué quedó mal</label><textarea id="encCom" maxlength="500" placeholder="Ej: quedó sucio el piso debajo de la camilla"></textarea>
+      ? `<label for="encCom">Contanos qué quedó mal</label><textarea id="encCom" maxlength="100" placeholder="Ej: quedó sucio el piso debajo de la camilla"></textarea>
          <label>Foto de cómo quedó (obligatoria)</label><div id="encFoto"></div>
          <button class="btn no" data-env>Enviar y abrir un pedido nuevo</button>
          <p class="ayuda" style="margin-bottom:0">Se abre un ticket nuevo para que la empresa lo vuelva a resolver.</p>`
       : `<button class="btn cta" data-env>Enviar</button>`;
-    if (mal) bloqueFoto('#encFoto', st, true, 'Foto de cómo quedó', '#' + s.id + ' · ' + lugarDe(s), true);
+    if (mal) bloqueFoto('#encFoto', st, true, 'Foto de cómo quedó', selloTicket(s, 'No quedó bien'), true);
     abajo.querySelector('[data-env]').onclick = async ev => {
       const com = mal ? val('#encCom') : '';
       if (mal && !com) return toast('Contanos qué quedó mal', true);
