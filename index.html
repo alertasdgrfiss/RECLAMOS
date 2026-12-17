@@ -828,8 +828,8 @@ function partesSector(x) { const m = String(x.nombre).match(/^(.*) \(([^)]*)\)$/
 const IC_CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#153244" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 /*
- * Solicitud de limpieza. Orden pensado para el apuro (sangre, derrames):
- *   1) ¿Qué pasa?  (un toque y avanza solo)   2) Foto   3) Edificio (si tiene más de uno)   4) ¿Dónde es? → Enviar
+ * Solicitud de limpieza:
+ *   1) Edificio (si tiene más de uno)   2) ¿Dónde es?   3) ¿Qué pasa? (opciones según el edificio; un toque y avanza)   4) Foto → Enviar
  * El edificio viene preseleccionado con el último que usó.
  */
 function vNuevo(tipo) {
@@ -840,7 +840,7 @@ function vNuevo(tipo) {
   const ef = efs.length === 1 ? efs[0] : (efs.includes(ult) ? ult : '');
   const info = (S.ini.efInfo || {})[ef];
   S.form = { tipo, ef, grupo: ef ? ((info && info.g) || 'OTRO') : '', sectorId: '', categoria: '', desc: '', dondeTxt: '', foto: null, ts: 0, paso: 0,
-    pasos: efs.length > 1 ? ['que', 'foto', 'ef', 'donde'] : ['que', 'foto', 'donde'] };
+    pasos: efs.length > 1 ? ['ef', 'donde', 'que', 'foto'] : ['donde', 'que', 'foto'] };
   pintarPaso();
 }
 function fotoOpc() { const k = S.ini.categorias.find(c => c.cod === S.form.categoria); return !!(k && k.fotoOpc); }
@@ -855,11 +855,14 @@ function pintarPaso() {
   const f = S.form, p = f.pasos[f.paso], n = f.pasos.length, ultimo = f.paso === n - 1;
   const titulos = { que: '¿Qué pasa?', foto: fotoOpc() ? 'Contanos qué falta' : 'Sacá una foto', ef: '¿En qué edificio?', donde: '¿Dónde es?' };
   const k = S.ini.categorias.find(c => c.cod === f.categoria);
-  const resumen = k ? `<p class="contexto">${k.emoji ? esc(k.emoji) + ' ' : ''}${esc(k.nombre)}${f.foto && p !== 'foto' ? ' · 📷 foto lista' : ''}${!f.foto && f.desc && p !== 'foto' ? ' · ' + esc(String(f.desc).slice(0, 40)) : ''}${f.ef && p === 'donde' ? ' · ' + esc(efCorto(f.ef)) : ''}</p>` : '';
+  // Lo ya elegido, arriba de cada paso: edificio › lugar · qué pasa
+  const xs = S.ini.sectores.find(x => x.id === f.sectorId);
+  const lugarTxt = [f.ef && p !== 'ef' ? efCorto(f.ef) : '', xs && (p === 'que' || p === 'foto') ? (String(f.sectorId).startsWith('GEN|') ? 'Otro lugar' : partesSector(xs).sec) : ''].filter(Boolean).join(' › ');
+  const resumen = (lugarTxt || (k && p === 'foto')) ? `<p class="contexto">${lugarTxt ? '📍 ' + esc(lugarTxt) : ''}${k && p === 'foto' ? (lugarTxt ? ' · ' : '') + (k.emoji ? esc(k.emoji) + ' ' : '') + esc(k.nombre) : ''}</p>` : '';
   let cuerpo = '';
   if (p === 'que') {
-    // Mismas opciones para todos los edificios; los plazos se calculan al final según el lugar
-    cuerpo = `<div class="opciones">${S.ini.categorias.map(c => {
+    // Opciones según el tipo de edificio (en Bolívar hay menos opciones)
+    cuerpo = resumen + `<div class="opciones">${catsPara(f.ef).map(c => {
       const on = f.categoria === c.cod;
       return `<button class="opc ${c.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(c.cod)}">${c.emoji ? `<span class="emo" aria-hidden="true">${esc(c.emoji)}</span>` : ''}<span class="opc-t">${esc(c.nombre)}${c.desc ? `<small>${esc(c.desc)}</small>` : ''}</span>${on ? IC_CHECK : ''}</button>`;
     }).join('')}</div>`;
@@ -888,16 +891,16 @@ function pintarPaso() {
     <div class="nav"><button class="btn sec" id="pAtras">${f.paso === 0 ? 'Cancelar' : 'Atrás'}</button><button class="btn cta" id="pSig" ${pasoListo() ? '' : 'disabled'} ${p === 'que' && !f.categoria ? 'style="display:none"' : ''}>${ultimo ? 'Enviar solicitud' : 'Continuar'}</button></div>`);
   document.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => {
     f.grupo = b.dataset.gr; const g = gruposEf().find(x => x.g === f.grupo);
-    if (g.efs.length === 1) { if (f.ef !== g.efs[0]) { f.ef = g.efs[0]; f.sectorId = ''; f.pisoAbierto = undefined; } f.paso++; }
+    if (g.efs.length === 1) { if (f.ef !== g.efs[0]) { f.ef = g.efs[0]; f.sectorId = ''; f.pisoAbierto = undefined; f.categoria = ''; } f.paso++; }
     pintarPaso();
   });
   if ($('#cambiaGr')) $('#cambiaGr').onclick = () => { f.grupo = ''; pintarPaso(); };
   if (p === 'ef' && f.grupo) { if ($('#be')) $('#be').oninput = pintarEfLista; pintarEfLista(); }
-  // Un toque en "qué pasa" y avanza solo a la foto
+  // Un toque en "qué pasa" y avanza solo a la foto (si cambia el motivo, se vuelve a sellar la foto)
   document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { f.categoria = b.dataset.cat; f.paso++; pintarPaso(); });
   if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; const b = $('#pSig'); if (b && p === 'foto') b.disabled = !pasoListo(); };
   if (p === 'foto') {
-    bloqueFoto('#fFoto', f, !fotoOpc(), 'Sacá la foto', () => ['Solicitante: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, ''), catNombre(f.categoria)], true);
+    bloqueFoto('#fFoto', f, !fotoOpc(), 'Sacá la foto', () => selloSolicitud(), true);
     // cuando se carga la foto se habilita Continuar
     const obs = new MutationObserver(() => { const b = $('#pSig'); if (b) b.disabled = !pasoListo(); });
     obs.observe($('#fFoto'), { childList: true, subtree: true });
@@ -934,7 +937,7 @@ function pintarEfLista() {
   const lista = g.efs.filter(e => !q || norm(e + ' ' + efCorto(e) + ' ' + ((info[e] || {}).d || '')).includes(q));
   $('#efLista').innerHTML = lista.length ? `<div class="opciones">${lista.map(e => `<button class="opc ${f.ef === e ? 'on' : ''}" data-ef="${esc(e)}"><span class="opc-t">${esc(efCorto(e))}<small>${esc(efCorto(e) !== e ? e : '')}${(info[e] || {}).d ? (efCorto(e) !== e ? ' · ' : '') + esc(info[e].d) : ''}</small></span>${f.ef === e ? IC_CHECK : ''}</button>`).join('')}</div>`
     : '<p class="ayuda">No encontré ese establecimiento.</p>';
-  document.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { if (f.ef !== b.dataset.ef) { f.ef = b.dataset.ef; f.sectorId = ''; f.pisoAbierto = undefined; } pintarEfLista(); $('#pSig').disabled = false; });
+  document.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { if (f.ef !== b.dataset.ef) { f.ef = b.dataset.ef; f.sectorId = ''; f.pisoAbierto = undefined; f.categoria = ''; } pintarEfLista(); $('#pSig').disabled = false; });
 }
 function pintarSecLista() {
   const f = S.form, q = norm(val('#bs'));
