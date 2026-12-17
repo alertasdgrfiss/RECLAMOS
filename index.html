@@ -1429,17 +1429,18 @@ function armarEncuesta(cont, s, alTerminar) {
     if (antes && (antes <= 2) === mal) return;           // mismo bloque: no se borra lo escrito
     abajo.innerHTML = mal
       ? `<label for="encCom">Contanos qué quedó mal</label><textarea id="encCom" maxlength="100" placeholder="Ej: quedó sucio el piso debajo de la camilla"></textarea>
-         <label>Foto de cómo quedó (obligatoria)</label><div id="encFoto"></div>
+         <label>Foto de cómo quedó (obligatoria)</label><p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app.</p><div id="encFoto"></div>
          <button class="btn no" data-env>Enviar y abrir un pedido nuevo</button>
          <p class="ayuda" style="margin-bottom:0">Se abre un ticket nuevo para que la empresa lo vuelva a resolver.</p>`
       : `<button class="btn cta" data-env>Enviar</button>`;
-    if (mal) bloqueFoto('#encFoto', st, true, 'Foto de cómo quedó', selloTicket(s, 'No quedó bien'), true);
+    if (mal) bloqueFoto('#encFoto', st, true, 'Foto de cómo quedó', selloTicket(s, 'No quedó bien'), false);   // solo cámara, sin galería
     abajo.querySelector('[data-env]').onclick = async ev => {
       const com = mal ? val('#encCom') : '';
       if (mal && !com) return toast('Contanos qué quedó mal', true);
-      if (mal && !st.foto) return toast('Subí una foto de cómo quedó', true);
+      if (mal && !st.foto) return toast('Sacá una foto de cómo quedó', true);
+      if (mal && Date.now() - st.ts > S.ini.fotoMaxMin * 60000) { st.foto = null; bloqueFoto('#encFoto', st, true, 'Foto de cómo quedó', selloTicket(s, 'No quedó bien'), false); return toast('La foto tiene más de ' + S.ini.fotoMaxMin + ' minutos. Sacá una nueva.', true); }
       ev.target.disabled = true;
-      const datos = { id: s.id, satisfaccion: st.sat, comentario: com, foto: mal ? st.foto : null };
+      const datos = { id: s.id, satisfaccion: st.sat, comentario: com, foto: mal ? st.foto : null, fotoTs: mal ? st.ts : 0 };
       if (encolar('conformidad', datos, 'tu calificación de ' + idVisible(s))) return alTerminar(st.sat, null);
       ocupado(true);
       try { const r = await call('conformidad', datos); alTerminar(st.sat, r); }
