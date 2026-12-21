@@ -114,8 +114,9 @@
   .opc .emo{font-size:26px;line-height:1;flex:none}
   .opc .opc-t{flex:1;font-weight:700;font-size:17px;line-height:1.25}
   .opc .opc-t small{display:block;font-weight:400;font-size:13px;color:var(--tx2);margin-top:3px}
-  .opc.on{background:var(--cy);border-color:var(--az)}
-  .opc.on .opc-t small{color:var(--az)}
+  .opc.on{background:var(--az);border-color:var(--az);color:#fff}
+  .opc.on .opc-t, .opc.on.urg .opc-t{color:#fff}
+  .opc.on .opc-t small{color:var(--cy)}
   .opc.urg{border-left:6px solid var(--rojo)}
   .opc.urg .opc-t{color:var(--rojo)}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -135,6 +136,8 @@
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
+  .btn-foto{background:var(--cy);color:var(--az);border:2px solid var(--az);font-weight:800}
+  .btn-foto:active{filter:brightness(.95)}
   .ins{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 4px}
   .ins-col{grid-template-columns:repeat(3,1fr)}
   .ins-b{border:2px solid #d5dbe0;background:#fff;border-radius:14px;padding:14px 10px;font:inherit;font-size:15px;font-weight:700;color:var(--az);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;min-height:86px;line-height:1.15}
@@ -834,7 +837,7 @@ function resellar(obj, lineas) {
 }
 function lugarForm() { const x = S.ini.sectores.find(s => s.id === S.form.sectorId); return [x ? x.nombre : '', S.form.ef].filter(Boolean).join(' \u00b7 '); }
 function partesSector(x) { const m = String(x.nombre).match(/^(.*) \(([^)]*)\)$/); return m ? { sec: m[1], piso: m[2] } : { sec: x.nombre, piso: '' }; }
-const IC_CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#153244" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const IC_CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 /*
  * Solicitud de limpieza:
@@ -869,7 +872,7 @@ const EJ_DETALLE = {
 function ejDetalle(cod) { return EJ_DETALLE[cod] || 'Contá en pocas palabras qué pasa'; }
 /** Insumos del pliego (Art. 7.5.2) para "Falta insumo" */
 const INSUMOS = ['Papel higiénico', 'Toallas descartables', 'Jabón', 'Bolsas de residuos'];
-const INS_EMOJI = { 'Papel higiénico': '🧻', 'Toallas descartables': '🧺', 'Jabón': '🧼', 'Bolsas de residuos': '🗑️' };
+const INS_EMOJI = { 'Papel higiénico': '🧻', 'Toallas descartables': '🧻', 'Jabón': '🧼', 'Bolsas de residuos': '🗑️' };
 const COLORES_BOLSA = [['negra', '#1b1b1b'], ['roja', '#c62828'], ['amarilla', '#f2c200']];
 function esInsumo() { return S.form && S.form.categoria === 'INS'; }
 /** "Papel higiénico, Bolsas de residuos (negra, roja)" */
@@ -912,7 +915,7 @@ function pintarPaso() {
       cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Tocá los que falten (podés elegir más de uno).</p>
         <div class="ins">${INSUMOS.map(x => `<button type="button" class="ins-b ${f.insumos.includes(x) ? 'on' : ''}" data-ins="${esc(x)}" aria-pressed="${f.insumos.includes(x)}"><span class="ins-e" aria-hidden="true">${INS_EMOJI[x]}</span>${esc(x)}</button>`).join('')}</div>
         ${conBolsas ? `<label>¿De qué color son las bolsas?</label><div class="ins ins-col">${COLORES_BOLSA.map(c => `<button type="button" class="ins-b ${f.bolsas.includes(c[0]) ? 'on' : ''}" data-col="${c[0]}" aria-pressed="${f.bolsas.includes(c[0])}"><i class="bolsa" style="background:${c[1]}"></i>${c[0][0].toUpperCase() + c[0].slice(1)}</button>`).join('')}</div>` : ''}
-        <label for="desc">¿Es otro insumo? Detallalo acá</label><textarea id="desc" maxlength="100" placeholder="Ej: alcohol en gel, toallas para manos del dispenser">${esc(f.desc)}</textarea>
+        <label for="desc">¿Es otro insumo? Detallalo acá</label><textarea id="desc" maxlength="100" placeholder="Ej: alcohol en gel">${esc(f.desc)}</textarea>
         <label>Foto (opcional)</label><div id="fFoto"></div>`;
     } else {
       cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app. Es obligatoria.</p><div id="fFoto"></div>
@@ -1255,9 +1258,9 @@ function bloqueFoto(sel, obj, obligatoria, titulo, lugar, galeria) {
   const pintar = () => {
     const el = $(sel); if (!el) return;
     el.innerHTML = obj.foto
-      ? `<img class="prev" src="${obj.foto}" alt="Foto"><div class="fila2"><button class="btn sec" type="button" data-a="otra">Sacar otra</button>${galeria ? '<button class="btn sec" type="button" data-a="galeria">Elegir otra</button>' : ''}${obligatoria ? '' : '<button class="btn sec" type="button" data-a="quitar">Quitar</button>'}</div>`
+      ? `<img class="prev" src="${obj.foto}" alt="Foto"><div class="fila2"><button class="btn btn-foto" type="button" data-a="otra">📷 Sacar otra</button>${galeria ? '<button class="btn sec" type="button" data-a="galeria">Elegir otra</button>' : ''}${obligatoria ? '' : '<button class="btn sec" type="button" data-a="quitar">Quitar</button>'}</div>`
       : galeria ? `<div class="fila2"><button class="btn sec" type="button" data-a="sacar">📷 Sacar foto</button><button class="btn sec" type="button" data-a="galeria">🖼️ Elegir de la galería</button></div>`
-      : `<button class="btn sec" type="button" data-a="sacar">${obligatoria ? 'Abrir cámara' : 'Sacar foto'}</button>`;
+      : `<button class="btn btn-foto" type="button" data-a="sacar">📷 ${obligatoria ? 'Sacar foto' : 'Sacar foto (opcional)'}</button>`;
     el.querySelectorAll('button').forEach(b => b.onclick = async () => {
       if (b.dataset.a === 'quitar') { obj.foto = null; obj.ts = 0; obj.base = null; return pintar(); }
       const lg = typeof lugar === 'function' ? lugar() : lugar;
