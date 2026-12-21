@@ -135,6 +135,13 @@
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
+  .ins{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 4px}
+  .ins-col{grid-template-columns:repeat(3,1fr)}
+  .ins-b{border:2px solid #d5dbe0;background:#fff;border-radius:12px;padding:12px 10px;font:inherit;font-size:15px;font-weight:600;text-align:left;color:var(--az);cursor:pointer;display:flex;align-items:center;gap:8px}
+  .ins-b.on{border-color:var(--az);background:#eef6fb}
+  .bolsa{width:16px;height:16px;border-radius:4px;display:inline-block;border:1px solid #0003}
+  .no-enc{display:block;width:100%;margin-top:14px;padding:14px;border:2px dashed #b8c3cc;border-radius:12px;background:#fafbfc;font:inherit;font-size:15px;color:var(--az);cursor:pointer;text-align:center}
+  .panel-int{margin-top:14px;padding:12px 14px;border:2px solid var(--cy);border-radius:12px;background:#f4fcfb}
   .op .c1{margin-bottom:10px}
   .op-t{border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:20px;line-height:1.2}
   .op-t small{display:block;font-size:14px;font-weight:600;margin-top:2px}
@@ -843,21 +850,49 @@ function vNuevo(tipo) {
     pasos: efs.length > 1 ? ['ef', 'donde', 'que', 'foto'] : ['donde', 'que', 'foto'] };
   pintarPaso();
 }
+/** Ejemplo que aparece en el detalle, según lo que pasa */
+const EJ_DETALLE = {
+  FLU: 'Ej: sangre en el piso al lado de la camilla 3',
+  URG: 'Ej: se volcó agua en el pasillo, frente al ascensor',
+  SUC: 'Ej: el piso del baño está sucio y con olor',
+  PRG: 'Ej: hoy a la mañana no pasaron a limpiar la oficina',
+  INS: 'Ej: en el baño de mujeres, al lado del ascensor',
+  RES: 'Ej: el cesto de la sala de espera está desbordado',
+  MAQ: 'Ej: la lustradora no prende',
+  SEG: 'Ej: operario limpiando el baño sin guantes',
+  MAR: 'Ej: el jabón que dejaron no es de la marca aprobada',
+  REE: 'Ej: desde las 8 no hay operario en quirófano',
+  DIR: 'Ej: la Dirección pide reforzar la limpieza de la guardia'
+};
+function ejDetalle(cod) { return EJ_DETALLE[cod] || 'Contá en pocas palabras qué pasa'; }
+/** Insumos del pliego (Art. 7.5.2) para "Falta insumo" */
+const INSUMOS = ['Papel higiénico', 'Toallas descartables', 'Jabón', 'Bolsas de residuos'];
+const COLORES_BOLSA = [['negra', '#1b1b1b'], ['roja', '#c62828'], ['amarilla', '#f2c200']];
+function esInsumo() { return S.form && S.form.categoria === 'INS'; }
+/** "Papel higiénico, Bolsas de residuos (negra, roja)" */
+function insumosTxt() {
+  const f = S.form; if (!f.insumos || !f.insumos.length) return '';
+  return f.insumos.map(x => x === 'Bolsas de residuos' && f.bolsas && f.bolsas.length ? x + ' (' + f.bolsas.join(', ') + ')' : x).join(', ');
+}
+function insumosOk() {
+  const f = S.form;
+  return !!(f.insumos && f.insumos.length) && (!f.insumos.includes('Bolsas de residuos') || !!(f.bolsas && f.bolsas.length));
+}
 function fotoOpc() { const k = S.ini.categorias.find(c => c.cod === S.form.categoria); return !!(k && k.fotoOpc); }
 function catNombre(cod) { const k = S.ini.categorias.find(c => c.cod === cod); return k ? k.nombre : ''; }
 function pasoListo() {
   const f = S.form, p = f.pasos[f.paso];
   const gen = String(f.sectorId || '').startsWith('GEN|');
-  return p === 'que' ? !!f.categoria : p === 'foto' ? !!f.foto || (fotoOpc() && !!String(f.desc || '').trim()) : p === 'ef' ? !!(f.ef && f.grupo)
-    : p === 'donde' ? !!f.sectorId && (!gen || !!String(f.dondeTxt || '').trim()) : true;
+  return p === 'que' ? !!f.categoria : p === 'foto' ? (esInsumo() ? insumosOk() : !!f.foto || (fotoOpc() && !!String(f.desc || '').trim())) : p === 'ef' ? !!(f.ef && f.grupo)
+    : p === 'donde' ? !!f.sectorId && (!gen || !!String((f.gen && (f.gen.of || f.gen.area)) || '').trim()) : true;
 }
 function pintarPaso() {
   const f = S.form, p = f.pasos[f.paso], n = f.pasos.length, ultimo = f.paso === n - 1;
-  const titulos = { que: '¿Qué pasa?', foto: fotoOpc() ? 'Contanos qué falta' : 'Sacá una foto', ef: '¿En qué edificio?', donde: '¿Dónde es?' };
+  const titulos = { que: '¿Qué pasa?', foto: esInsumo() ? '¿Qué insumo falta?' : fotoOpc() ? 'Contanos qué falta' : 'Sacá una foto', ef: '¿En qué edificio?', donde: '¿Dónde es?' };
   const k = S.ini.categorias.find(c => c.cod === f.categoria);
   // Lo ya elegido, arriba de cada paso: edificio › lugar · qué pasa
   const xs = S.ini.sectores.find(x => x.id === f.sectorId);
-  const lugarTxt = [f.ef && p !== 'ef' ? efCorto(f.ef) : '', xs && (p === 'que' || p === 'foto') ? (String(f.sectorId).startsWith('GEN|') ? 'Otro lugar' : partesSector(xs).sec) : ''].filter(Boolean).join(' › ');
+  const lugarTxt = [f.ef && p !== 'ef' ? efCorto(f.ef) : '', (xs || String(f.sectorId).startsWith('GEN|')) && (p === 'que' || p === 'foto') ? (String(f.sectorId).startsWith('GEN|') ? (f.dondeTxt || 'Otro lugar') : partesSector(xs).sec) : ''].filter(Boolean).join(' › ');
   const resumen = (lugarTxt || (k && p === 'foto')) ? `<p class="contexto">${lugarTxt ? '📍 ' + esc(lugarTxt) : ''}${k && p === 'foto' ? (lugarTxt ? ' · ' : '') + (k.emoji ? esc(k.emoji) + ' ' : '') + esc(k.nombre) : ''}</p>` : '';
   let cuerpo = '';
   if (p === 'que') {
@@ -867,11 +902,18 @@ function pintarPaso() {
       return `<button class="opc ${c.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(c.cod)}">${c.emoji ? `<span class="emo" aria-hidden="true">${esc(c.emoji)}</span>` : ''}<span class="opc-t">${esc(c.nombre)}${c.desc ? `<small>${esc(c.desc)}</small>` : ''}</span>${on ? IC_CHECK : ''}</button>`;
     }).join('')}</div>`;
   } else if (p === 'foto') {
-    cuerpo = fotoOpc()
-      ? resumen + `<label for="desc">¿Qué falta?</label><textarea id="desc" maxlength="100" placeholder="Ej: papel higiénico y jabón en el baño de mujeres">${esc(f.desc)}</textarea>
-        <label>Foto (opcional)</label><p class="ayuda" style="margin-top:0">Para insumos no hace falta foto: con escribir qué falta alcanza.</p><div id="fFoto"></div>`
-      : resumen + `<p class="ayuda" style="margin-top:0">Sacala ahora o elegila de la galería. Es obligatoria.</p><div id="fFoto"></div>
-      <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="Ej: derrame frente a la cama 4">${esc(f.desc)}</textarea>`;
+    if (esInsumo()) {
+      f.insumos = f.insumos || []; f.bolsas = f.bolsas || [];
+      const conBolsas = f.insumos.includes('Bolsas de residuos');
+      cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Marcá todos los que falten.</p>
+        <div class="ins">${INSUMOS.map(x => `<button type="button" class="ins-b ${f.insumos.includes(x) ? 'on' : ''}" data-ins="${esc(x)}" aria-pressed="${f.insumos.includes(x)}">${f.insumos.includes(x) ? '☑' : '☐'} ${esc(x)}</button>`).join('')}</div>
+        ${conBolsas ? `<label>¿De qué color son las bolsas?</label><div class="ins ins-col">${COLORES_BOLSA.map(c => `<button type="button" class="ins-b ${f.bolsas.includes(c[0]) ? 'on' : ''}" data-col="${c[0]}" aria-pressed="${f.bolsas.includes(c[0])}"><i class="bolsa" style="background:${c[1]}"></i>${c[0][0].toUpperCase() + c[0].slice(1)}</button>`).join('')}</div>` : ''}
+        <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="${esc(ejDetalle('INS'))}">${esc(f.desc)}</textarea>
+        <label>Foto (opcional)</label><div id="fFoto"></div>`;
+    } else {
+      cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Sacala ahora o elegila de la galería. Es obligatoria.</p><div id="fFoto"></div>
+      <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="${esc(ejDetalle(f.categoria))}">${esc(f.desc)}</textarea>`;
+    }
   } else if (p === 'ef') {
     const gs = gruposEf();
     if (!f.grupo && gs.length === 1) f.grupo = gs[0].g;
@@ -883,7 +925,7 @@ function pintarPaso() {
         (g.efs.length > 6 ? `<input id="be" type="text" placeholder="Buscar, ej: ${esc(efCorto(g.efs[0]))}" autocomplete="off">` : '') + `<div id="efLista"></div>`;
     }
   } else if (p === 'donde') {
-    cuerpo = resumen + `<input id="bs" type="text" placeholder="Buscar, ej: guardia, baños, 2° piso" autocomplete="off"><div id="secLista"></div><div id="dondeGen"></div>`;
+    cuerpo = resumen + `<div id="secLista"></div><div id="dondeGen"></div>`;
   }
   pantalla(true, `<h1 class="tit">Solicitud de limpieza</h1>
     <div class="pasos"><div class="pasos-t">Paso ${f.paso + 1} de ${n}</div><div class="barra"><span style="width:${(f.paso + 1) / n * 100}%"></span></div></div>
@@ -897,15 +939,25 @@ function pintarPaso() {
   if ($('#cambiaGr')) $('#cambiaGr').onclick = () => { f.grupo = ''; pintarPaso(); };
   if (p === 'ef' && f.grupo) { if ($('#be')) $('#be').oninput = pintarEfLista; pintarEfLista(); }
   // Un toque en "qué pasa" y avanza solo a la foto (si cambia el motivo, se vuelve a sellar la foto)
-  document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { f.categoria = b.dataset.cat; f.paso++; pintarPaso(); });
+  document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { if (f.categoria !== b.dataset.cat) { f.insumos = []; f.bolsas = []; } f.categoria = b.dataset.cat; f.paso++; pintarPaso(); });
   if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; const b = $('#pSig'); if (b && p === 'foto') b.disabled = !pasoListo(); };
+  document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => {
+    const x = b.dataset.ins, i = f.insumos.indexOf(x);
+    if (i >= 0) { f.insumos.splice(i, 1); if (x === 'Bolsas de residuos') f.bolsas = []; } else f.insumos.push(x);
+    pintarPaso();
+  });
+  document.querySelectorAll('[data-col]').forEach(b => b.onclick = () => {
+    const c = b.dataset.col, i = f.bolsas.indexOf(c);
+    if (i >= 0) f.bolsas.splice(i, 1); else f.bolsas.push(c);
+    pintarPaso();
+  });
   if (p === 'foto') {
     bloqueFoto('#fFoto', f, !fotoOpc(), 'Sacá la foto', () => selloSolicitud(), true);
     // cuando se carga la foto se habilita Continuar
     const obs = new MutationObserver(() => { const b = $('#pSig'); if (b) b.disabled = !pasoListo(); });
     obs.observe($('#fFoto'), { childList: true, subtree: true });
   }
-  if (p === 'donde') { $('#bs').oninput = pintarSecLista; pintarSecLista(); pintarDondeGen(); }
+  if (p === 'donde') { pintarSecLista(); pintarDondeGen(); }
   $('#pAtras').onclick = () => {
     if (p === 'ef' && f.grupo && gruposEf().length > 1 && !f.ef) { f.grupo = ''; return pintarPaso(); }
     if (f.paso === 0) return vHome();
@@ -914,12 +966,29 @@ function pintarPaso() {
   };
   $('#pSig').onclick = () => { if (!pasoListo()) return; if (ultimo) return enviarSolicitud(); f.paso++; pintarPaso(); };
 }
-/** "Otro lugar": hay que escribir dónde es */
+/** Abajo de la lista: si no encontró el lugar, lo escribe (oficina, área, dirección general, interno) */
+const GEN_CAMPOS = [['of', 'Oficina', 'Ej: Of. 215', 20], ['area', 'Nombre del área', 'Ej: Mesa de entradas', 40], ['dg', '¿A qué dirección general pertenece?', 'Ej: DG Recursos Humanos', 40], ['int', 'Interno', 'Ej: 4521', 10]];
+function armarDondeTxt() {
+  const g = S.form.gen || {};
+  return [g.of ? (/^of/i.test(g.of) ? g.of : 'Of. ' + g.of) : '', g.area, g.dg, g.int ? 'Int. ' + g.int : ''].map(x => String(x || '').trim()).filter(Boolean).join(' · ');
+}
 function pintarDondeGen() {
   const f = S.form, el = $('#dondeGen'); if (!el) return;
-  if (!String(f.sectorId || '').startsWith('GEN|')) { el.innerHTML = ''; return; }
-  el.innerHTML = `<label for="dTxt">¿Dónde es exactamente? (obligatorio)</label><textarea id="dTxt" maxlength="100" placeholder="Piso, sector, servicio u oficina. Ej: 2° piso, baño de mujeres junto al ascensor">${esc(f.dondeTxt)}</textarea>`;
-  $('#dTxt').oninput = e => { f.dondeTxt = e.target.value; $('#pSig').disabled = !pasoListo(); };
+  const gen = String(f.sectorId || '').startsWith('GEN|');
+  const hayLista = S.ini.sectores.some(x => x.ef === f.ef && !x.gen);
+  if (!gen) {
+    el.innerHTML = hayLista ? `<button type="button" class="no-enc" id="noEnc">🔎 ¿No encontrás el lugar? <b>Escribilo acá</b></button>` : '';
+    if ($('#noEnc')) $('#noEnc').onclick = () => { f.sectorId = 'GEN|' + f.ef; pintarSecLista(); pintarDondeGen(); $('#pSig').disabled = !pasoListo(); setTimeout(() => { const i = $('#g_of'); if (i) i.focus(); }, 50); };
+    if (!hayLista) { f.sectorId = 'GEN|' + f.ef; return pintarDondeGen(); }
+    return;
+  }
+  f.gen = f.gen || {};
+  el.innerHTML = `<div class="panel-int"><p class="enc-p" style="margin-top:4px">Contanos dónde es</p>
+    <p class="ayuda" style="margin-top:0">Completá la oficina o el nombre del área. Lo demás ayuda a encontrarlo.</p>
+    ${GEN_CAMPOS.map(c => `<label for="g_${c[0]}">${c[1]}</label><input type="text" id="g_${c[0]}" maxlength="${c[3]}" ${c[0] === 'int' ? 'inputmode="numeric"' : ''} placeholder="${esc(c[2])}" value="${esc(f.gen[c[0]] || '')}">`).join('')}
+    ${hayLista ? `<button type="button" class="lnk" id="volverLista">Volver a la lista de lugares</button>` : ''}</div>`;
+  GEN_CAMPOS.forEach(c => { $('#g_' + c[0]).oninput = e => { f.gen[c[0]] = e.target.value; f.dondeTxt = armarDondeTxt(); $('#pSig').disabled = !pasoListo(); }; });
+  if ($('#volverLista')) $('#volverLista').onclick = () => { f.sectorId = ''; pintarSecLista(); pintarDondeGen(); $('#pSig').disabled = !pasoListo(); };
 }
 const GRUPOS_EF = { BOLIVAR: ['Bolívar 1 – Ministerio', '🏛️'], HOSPITAL: ['Hospitales', '🏥'], CESAC: ['CeSAC', '🩺'], CEMAR: ['CEMAR', '🔬'], CMC: ['Casas de Medio Camino', '🏠'], OTRO: ['Otros edificios', '🏢'] };
 function efCorto(e) { const i = (S.ini.efInfo || {})[e]; return i && i.c ? i.c : e; }
@@ -940,8 +1009,9 @@ function pintarEfLista() {
   document.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { if (f.ef !== b.dataset.ef) { f.ef = b.dataset.ef; f.sectorId = ''; f.pisoAbierto = undefined; f.categoria = ''; } pintarEfLista(); $('#pSig').disabled = false; });
 }
 function pintarSecLista() {
-  const f = S.form, q = norm(val('#bs'));
-  const lista = S.ini.sectores.filter(x => x.ef === f.ef).map(x => Object.assign({}, x, partesSector(x)))
+  const f = S.form, q = '';
+  // "Otro lugar" no se lista: se usa el aviso "¿No encontrás el lugar?" de abajo
+  const lista = S.ini.sectores.filter(x => x.ef === f.ef && !x.gen).map(x => Object.assign({}, x, partesSector(x)))
     .filter(x => !q || norm(x.sec + ' ' + x.piso).includes(q));
   const grupos = [];
   lista.forEach(x => { const g = x.piso || 'Otros'; let gr = grupos.find(a => a.n === g); if (!gr) { gr = { n: g, it: [] }; grupos.push(gr); } gr.it.push(x); });
@@ -956,12 +1026,13 @@ function pintarSecLista() {
         const on = f.sectorId === x.id;
         return `<button class="opc ${on ? 'on' : ''}" data-sec="${esc(x.id)}"><span class="opc-t">${esc(x.sec)}${esSolicitante() ? '' : `<span class="chips"><span class="chip ${x.asis ? 'chip-cy' : ''}">${x.asis ? 'Asistencial' : 'No asistencial'}</span>${area(x.area)}</span>`}</span>${on ? IC_CHECK : ''}</button>`;
       }).join('')}</div>` : ''}</div>`;
-  }).join('') : '<p class="ayuda">No encontré ese lugar. Probá con otra palabra.</p>';
+  }).join('') : '<p class="ayuda" style="margin-top:0">Este edificio todavía no tiene sus lugares cargados. Escribí dónde es acá abajo.</p>';
   document.querySelectorAll('[data-piso]').forEach(b => b.onclick = () => { f.pisoAbierto = f.pisoAbierto === b.dataset.piso ? '' : b.dataset.piso; pintarSecLista(); });
   document.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { f.sectorId = b.dataset.sec; pintarSecLista(); pintarDondeGen(); $('#pSig').disabled = !pasoListo(); });
 }
 async function enviarSolicitud() {
   const f = S.form;
+  if (esInsumo() && !insumosOk()) return toast(f.insumos && f.insumos.includes('Bolsas de residuos') ? 'Elegí el color de las bolsas' : 'Marcá qué insumo falta', true);
   if (!f.foto && !fotoOpc()) return toast('Tenés que sacar una foto para completar la solicitud', true);
   const b = $('#pSig'); b.disabled = true;
   // Sello final: solicitante + establecimiento › piso › sector · área + fecha y hora de la foto
@@ -977,7 +1048,8 @@ async function enviarSolicitud() {
   }
   const gen = String(f.sectorId).startsWith('GEN|');
   const descripcion = gen ? [String(f.dondeTxt).trim(), String(f.desc || '').trim()].filter(Boolean).join(' — ') : f.desc;
-  const datos = { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion, foto: f.foto };
+  const datos = { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion, foto: f.foto,
+    insumos: esInsumo() ? INSUMOS.filter(x => f.insumos.includes(x)) : undefined, bolsas: esInsumo() ? COLORES_BOLSA.map(c => c[0]).filter(c => f.bolsas.includes(c)) : undefined };
   store.set('rl_ultimo_ef', f.ef);
   if (encolar('crear', datos, 'la solicitud "' + catNombre(f.categoria) + '"')) {
     S.tab = S.tab || 'pend'; vHome();
@@ -1035,7 +1107,7 @@ function vNuevoFormal(tipo) {
     <input id="bs" type="text" placeholder="Escribí el sector, ej: guardia" autocomplete="off">
     <div id="secRes"></div><div id="secSel"></div>
     ${esRec ? `<label>¿Qué pasa?</label><div class="cats" id="cats"></div>` : `<label for="asunto">Asunto</label><input id="asunto" type="text" maxlength="150">`}
-    <label for="desc">${esRec ? 'Detalle (opcional)' : 'Detalle'}</label><textarea id="desc" maxlength="100" placeholder="${esRec ? 'Ej: derrame frente a la cama 4' : ''}"></textarea>
+    <label for="desc">${esRec ? 'Detalle (opcional)' : 'Detalle'}</label><textarea id="desc" maxlength="100" placeholder="${esRec ? 'Contá en pocas palabras qué pasa' : tipo === 'ORDEN_SERVICIO' ? 'Ej: reforzar la limpieza de los baños públicos en el turno tarde' : 'Ej: pedimos acceso al depósito del 2° piso para guardar insumos'}"></textarea>
     <label>Foto (opcional)</label>
     <div id="fFoto"></div>
     <button class="btn cta" id="bEnv" onclick="enviar()">Enviar</button></div>`);
@@ -1339,7 +1411,7 @@ function formResolver() {
   document.querySelectorAll('.op-ya').forEach(x => x.style.display = 'none');
   $('#accForm').innerHTML = `<label>Foto del lugar limpio (obligatoria)</label>
     <div id="rFoto"></div>
-    <label for="rCom">Comentario (opcional)</label><textarea id="rCom" maxlength="100"></textarea>
+    <label for="rCom">Comentario (opcional)</label><textarea id="rCom" maxlength="100" placeholder="Ej: se repuso el papel en los 3 baños"></textarea>
     <button class="btn cta" id="rEnv" onclick="resolver()">Finalizar</button>`;
   bloqueFoto('#rFoto', S.cierre, true, 'Foto del lugar ya limpio', selloTicket(S.det.s, 'Finalizó: ' + S.ini.user.nombre.replace(/ \(prueba como.*\)$/, '')));
   const b = $('#rFoto [data-a=sacar]'); if (b) b.click();   // se abre la cámara directo
@@ -1374,7 +1446,7 @@ async function conformidad(ok, com) {
   catch (e) { toast(e.message, true); } finally { ocupado(false); }
 }
 function formNoConforme() {
-  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="100"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Abrir ticket nuevo (vuelve a la empresa)</button>`;
+  $('#accForm').innerHTML = `<label for="nc">¿Qué quedó mal?</label><textarea id="nc" maxlength="100" placeholder="Ej: quedaron manchas en el piso del baño"></textarea><button class="btn no" onclick="if(!val('#nc'))return toast('Contá qué quedó mal',true);conformidad(false,val('#nc'))">Abrir ticket nuevo (vuelve a la empresa)</button>`;
 }
 /* ---------- encuesta de satisfacción (solicitante) ---------- */
 const SATISF = [[1, '😠', 'Muy insatisfecho', '#ef3b3f', '#a8191d'], [2, '🙁', 'Insatisfecho', '#f7963a', '#d4561f'], [3, '😐', 'Neutral', '#fad02c', '#d99a0b'], [4, '🙂', 'Satisfecho', '#8cc63f', '#4c8f1d'], [5, '😄', 'Muy satisfecho', '#39a845', '#1d6e2a']];
@@ -1431,7 +1503,7 @@ function armarEncuesta(cont, s, alTerminar) {
     const mal = st.sat <= 2;
     if (antes && (antes <= 2) === mal) return;           // mismo bloque: no se borra lo escrito
     abajo.innerHTML = mal
-      ? `<label for="encCom">Contanos qué quedó mal</label><textarea id="encCom" maxlength="100" placeholder="Ej: quedó sucio el piso debajo de la camilla"></textarea>
+      ? `<label for="encCom">Contanos qué quedó mal</label><textarea id="encCom" maxlength="100" placeholder="Ej: quedaron manchas en el piso y el cesto sigue lleno"></textarea>
          <label>Foto de cómo quedó (obligatoria)</label><p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app.</p><div id="encFoto"></div>
          <button class="btn no" data-env>Enviar y abrir un pedido nuevo</button>
          <p class="ayuda" style="margin-bottom:0">Se abre un ticket nuevo para que la empresa lo vuelva a resolver.</p>`
