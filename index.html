@@ -137,8 +137,10 @@
   .enc-p{font-weight:700;margin:14px 0 6px}
   .ins{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 4px}
   .ins-col{grid-template-columns:repeat(3,1fr)}
-  .ins-b{border:2px solid #d5dbe0;background:#fff;border-radius:12px;padding:12px 10px;font:inherit;font-size:15px;font-weight:600;text-align:left;color:var(--az);cursor:pointer;display:flex;align-items:center;gap:8px}
-  .ins-b.on{border-color:var(--az);background:#eef6fb}
+  .ins-b{border:2px solid #d5dbe0;background:#fff;border-radius:14px;padding:14px 10px;font:inherit;font-size:15px;font-weight:700;color:var(--az);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;min-height:86px;line-height:1.15}
+  .ins-col .ins-b{flex-direction:row;min-height:0;padding:12px 8px}
+  .ins-e{font-size:28px;line-height:1}
+  .ins-b.on{border-color:var(--az);background:var(--az);color:#fff}
   .bolsa{width:16px;height:16px;border-radius:4px;display:inline-block;border:1px solid #0003}
   .no-enc{display:block;width:100%;margin-top:14px;padding:14px;border:2px dashed #b8c3cc;border-radius:12px;background:#fafbfc;font:inherit;font-size:15px;color:var(--az);cursor:pointer;text-align:center}
   .panel-int{margin-top:14px;padding:12px 14px;border:2px solid var(--cy);border-radius:12px;background:#f4fcfb}
@@ -867,6 +869,7 @@ const EJ_DETALLE = {
 function ejDetalle(cod) { return EJ_DETALLE[cod] || 'Contá en pocas palabras qué pasa'; }
 /** Insumos del pliego (Art. 7.5.2) para "Falta insumo" */
 const INSUMOS = ['Papel higiénico', 'Toallas descartables', 'Jabón', 'Bolsas de residuos'];
+const INS_EMOJI = { 'Papel higiénico': '🧻', 'Toallas descartables': '🧺', 'Jabón': '🧼', 'Bolsas de residuos': '🗑️' };
 const COLORES_BOLSA = [['negra', '#1b1b1b'], ['roja', '#c62828'], ['amarilla', '#f2c200']];
 function esInsumo() { return S.form && S.form.categoria === 'INS'; }
 /** "Papel higiénico, Bolsas de residuos (negra, roja)" */
@@ -875,8 +878,9 @@ function insumosTxt() {
   return f.insumos.map(x => x === 'Bolsas de residuos' && f.bolsas && f.bolsas.length ? x + ' (' + f.bolsas.join(', ') + ')' : x).join(', ');
 }
 function insumosOk() {
-  const f = S.form;
-  return !!(f.insumos && f.insumos.length) && (!f.insumos.includes('Bolsas de residuos') || !!(f.bolsas && f.bolsas.length));
+  const f = S.form, otro = !!String(f.desc || '').trim();
+  if (f.insumos && f.insumos.includes('Bolsas de residuos') && !(f.bolsas && f.bolsas.length)) return false;
+  return !!(f.insumos && f.insumos.length) || otro;
 }
 function fotoOpc() { const k = S.ini.categorias.find(c => c.cod === S.form.categoria); return !!(k && k.fotoOpc); }
 function catNombre(cod) { const k = S.ini.categorias.find(c => c.cod === cod); return k ? k.nombre : ''; }
@@ -888,7 +892,7 @@ function pasoListo() {
 }
 function pintarPaso() {
   const f = S.form, p = f.pasos[f.paso], n = f.pasos.length, ultimo = f.paso === n - 1;
-  const titulos = { que: '¿Qué pasa?', foto: esInsumo() ? '¿Qué insumo falta?' : fotoOpc() ? 'Contanos qué falta' : 'Sacá una foto', ef: '¿En qué edificio?', donde: '¿Dónde es?' };
+  const titulos = { que: '¿Qué pasa?', foto: esInsumo() ? 'Elegí qué insumo falta' : fotoOpc() ? 'Contanos qué falta' : 'Sacá una foto', ef: '¿En qué edificio?', donde: '¿Dónde es?' };
   const k = S.ini.categorias.find(c => c.cod === f.categoria);
   // Lo ya elegido, arriba de cada paso: edificio › lugar · qué pasa
   const xs = S.ini.sectores.find(x => x.id === f.sectorId);
@@ -905,13 +909,13 @@ function pintarPaso() {
     if (esInsumo()) {
       f.insumos = f.insumos || []; f.bolsas = f.bolsas || [];
       const conBolsas = f.insumos.includes('Bolsas de residuos');
-      cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Marcá todos los que falten.</p>
-        <div class="ins">${INSUMOS.map(x => `<button type="button" class="ins-b ${f.insumos.includes(x) ? 'on' : ''}" data-ins="${esc(x)}" aria-pressed="${f.insumos.includes(x)}">${f.insumos.includes(x) ? '☑' : '☐'} ${esc(x)}</button>`).join('')}</div>
+      cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Tocá los que falten (podés elegir más de uno).</p>
+        <div class="ins">${INSUMOS.map(x => `<button type="button" class="ins-b ${f.insumos.includes(x) ? 'on' : ''}" data-ins="${esc(x)}" aria-pressed="${f.insumos.includes(x)}"><span class="ins-e" aria-hidden="true">${INS_EMOJI[x]}</span>${esc(x)}</button>`).join('')}</div>
         ${conBolsas ? `<label>¿De qué color son las bolsas?</label><div class="ins ins-col">${COLORES_BOLSA.map(c => `<button type="button" class="ins-b ${f.bolsas.includes(c[0]) ? 'on' : ''}" data-col="${c[0]}" aria-pressed="${f.bolsas.includes(c[0])}"><i class="bolsa" style="background:${c[1]}"></i>${c[0][0].toUpperCase() + c[0].slice(1)}</button>`).join('')}</div>` : ''}
-        <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="${esc(ejDetalle('INS'))}">${esc(f.desc)}</textarea>
+        <label for="desc">¿Es otro insumo? Detallalo acá</label><textarea id="desc" maxlength="100" placeholder="Ej: alcohol en gel, toallas para manos del dispenser">${esc(f.desc)}</textarea>
         <label>Foto (opcional)</label><div id="fFoto"></div>`;
     } else {
-      cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Sacala ahora o elegila de la galería. Es obligatoria.</p><div id="fFoto"></div>
+      cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app. Es obligatoria.</p><div id="fFoto"></div>
       <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="${esc(ejDetalle(f.categoria))}">${esc(f.desc)}</textarea>`;
     }
   } else if (p === 'ef') {
@@ -1032,8 +1036,9 @@ function pintarSecLista() {
 }
 async function enviarSolicitud() {
   const f = S.form;
-  if (esInsumo() && !insumosOk()) return toast(f.insumos && f.insumos.includes('Bolsas de residuos') ? 'Elegí el color de las bolsas' : 'Marcá qué insumo falta', true);
+  if (esInsumo() && !insumosOk()) return toast(f.insumos && f.insumos.includes('Bolsas de residuos') ? 'Elegí el color de las bolsas' : 'Elegí qué insumo falta o escribilo', true);
   if (!f.foto && !fotoOpc()) return toast('Tenés que sacar una foto para completar la solicitud', true);
+  if (f.foto && Date.now() - f.ts > S.ini.fotoMaxMin * 60000) { f.foto = null; f.base = null; pintarPaso(); return toast('La foto tiene más de ' + S.ini.fotoMaxMin + ' minutos. Sacá una nueva.', true); }
   const b = $('#pSig'); b.disabled = true;
   // Sello final: solicitante + establecimiento › piso › sector · área + fecha y hora de la foto
   if (f.foto && f.base && !f.sellada) { f.foto = await resellar(f, selloSolicitud()); f.sellada = true; }
@@ -1048,7 +1053,7 @@ async function enviarSolicitud() {
   }
   const gen = String(f.sectorId).startsWith('GEN|');
   const descripcion = gen ? [String(f.dondeTxt).trim(), String(f.desc || '').trim()].filter(Boolean).join(' — ') : f.desc;
-  const datos = { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion, foto: f.foto,
+  const datos = { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion, foto: f.foto, fotoTs: f.foto ? f.ts : 0,
     insumos: esInsumo() ? INSUMOS.filter(x => f.insumos.includes(x)) : undefined, bolsas: esInsumo() ? COLORES_BOLSA.map(c => c[0]).filter(c => f.bolsas.includes(c)) : undefined };
   store.set('rl_ultimo_ef', f.ef);
   if (encolar('crear', datos, 'la solicitud "' + catNombre(f.categoria) + '"')) {
@@ -1084,7 +1089,7 @@ function mostrarSimilares(sim) {
   m.querySelectorAll('[data-adh]').forEach(b => b.onclick = async () => {
     b.disabled = true; ocupado(true);
     try {
-      const r = await call('adherir', { id: b.dataset.adh, foto: f.foto, comentario: f.desc });
+      const r = await call('adherir', { id: b.dataset.adh, foto: f.foto, fotoTs: f.foto ? f.ts : 0, comentario: f.desc });
       m.querySelector('.modal-c').innerHTML = `<h2 id="simT">✅ Ya está avisado</h2>
         <p>La empresa ya tiene este pedido (<b>#${esc(r.id)}</b>) y lo está gestionando. <b>Aguardá</b>, no hace falta cargarlo de nuevo.</p>
         <p class="ayuda">Quedó registrado que vos también lo reportaste, con tu foto. Te avisamos por mail cuando esté resuelto.</p>
@@ -1141,7 +1146,7 @@ function pintarCats() {
 }
 async function enviar() {
   const f = S.form;
-  const d = { tipo: f.tipo, sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion: val('#desc'), asunto: val('#asunto'), foto: f.foto };
+  const d = { tipo: f.tipo, sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion: val('#desc'), asunto: val('#asunto'), foto: f.foto, fotoTs: f.foto ? f.ts : 0 };
   if (f.tipo === 'RECLAMO') {
     if (!d.sectorId) return toast('Elegí dónde es', true);
     if (!d.categoria) return toast('Elegí qué pasa', true);
@@ -1246,6 +1251,7 @@ function abrirCamara(titulo, lugar) {
 }
 /** Bloque de foto reutilizable: obj.foto y obj.ts quedan cargados */
 function bloqueFoto(sel, obj, obligatoria, titulo, lugar, galeria) {
+  galeria = false;   // todas las fotos se sacan con la cámara de la app: nunca de la galería
   const pintar = () => {
     const el = $(sel); if (!el) return;
     el.innerHTML = obj.foto
@@ -1438,7 +1444,7 @@ function formResponder() {
 }
 function responder() {
   const t = val('#tResp'); if (!t) return toast('Escribí la respuesta', true);
-  accionSimple('responder', { texto: t, foto: S.resp.foto });
+  accionSimple('responder', { texto: t, foto: S.resp.foto, fotoTs: S.resp.foto ? S.resp.ts : 0 });
 }
 async function conformidad(ok, com) {
   ocupado(true);
