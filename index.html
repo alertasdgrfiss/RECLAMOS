@@ -136,6 +136,10 @@
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
+  .urg-m{border-top:6px solid var(--rojo)}
+  .urg-t{color:var(--rojo);margin:0 0 8px;font-size:24px}
+  .urg-si{background:var(--rojo);color:#fff;border:2px solid var(--rojo);font-weight:800}
+  .aviso-prg{background:#fff7d6;border:2px solid var(--am);border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:15px;line-height:1.35}
   .btn-foto{background:var(--cy);color:var(--az);border:2px solid var(--az);font-weight:800}
   .btn-foto:active{filter:brightness(.95)}
   .ins{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 4px}
@@ -885,6 +889,52 @@ function insumosOk() {
   if (f.insumos && f.insumos.includes('Bolsas de residuos') && !(f.bolsas && f.bolsas.length)) return false;
   return !!(f.insumos && f.insumos.length) || otro;
 }
+/* ---------- "Hay que limpiar": una sola opción para sucio / derrame / fluidos, y después "¿Es urgente?" ----------
+ * No urgente → SUC (reclamo por falta de limpieza, Art. 7.5.3)
+ * Urgente    → FLU si es sangre/fluidos (hospitales y CeSAC) o URG (pedido a demanda, Art. 7.5.5), con el motivo obligatorio */
+const UNIFICA = ['SUC', 'URG', 'FLU'];
+function opcionesQue(ef) {
+  const cs = catsPara(ef);
+  if (!cs.some(c => c.cod === 'SUC')) return cs;   // sin "Está sucio" cargado, se muestran como antes
+  const flu = cs.some(c => c.cod === 'FLU');
+  const limp = { cod: 'LIMP', nombre: 'Hay que limpiar', desc: flu ? 'Está sucio, hay un derrame, sangre o fluidos' : 'Está sucio o hay un derrame', emoji: '🧹', virtual: true };
+  const out = []; let puesto = false;
+  cs.forEach(c => { if (UNIFICA.includes(c.cod)) { if (!puesto) { out.push(limp); puesto = true; } } else out.push(c); });
+  return out;
+}
+function preguntarUrgencia() {
+  const f = S.form, cs = catsPara(f.ef).map(c => c.cod);
+  const motivos = [cs.includes('FLU') ? ['FLU', '🩸', 'Sangre, vómito o fluidos'] : null, ['URG', '💧', 'Derrame de líquido'], ['URG', '⚠️', 'Riesgo de caída o de contagio'], ['URG', '✍️', 'Otro motivo']].filter(Boolean);
+  const m = document.createElement('div'); m.id = 'modalUrg'; m.className = 'modal';
+  const cerrar = () => { m.remove(); soltarHist(); };
+  const paso1 = () => {
+    m.innerHTML = `<div class="modal-c urg-m" role="dialog" aria-modal="true" aria-labelledby="urgT">
+      <h2 id="urgT" class="urg-t">🚨 ¿Es urgente?</h2>
+      <p style="margin:0 0 14px">Urgente es lo que no puede esperar: ${cs.includes('FLU') ? 'sangre, fluidos, ' : ''}un derrame o algo que pone en riesgo a alguien.</p>
+      <div class="fila2"><button class="btn urg-si" id="urgSi">Sí, es urgente</button><button class="btn sec" id="urgNo">No</button></div>
+      <button class="btn sec" id="urgCan" style="margin-top:8px">Cancelar</button></div>`;
+    $('#urgNo').onclick = () => { f.categoria = 'SUC'; f.motivoUrg = ''; cerrar(); f.paso++; pintarPaso(); };
+    $('#urgSi').onclick = paso2;
+    $('#urgCan').onclick = cerrar;
+  };
+  const paso2 = () => {
+    m.innerHTML = `<div class="modal-c urg-m" role="dialog" aria-modal="true" aria-labelledby="urgT">
+      <h2 id="urgT" class="urg-t">¿Por qué es urgente?</h2>
+      <div class="opciones">${motivos.map((x, i) => `<button class="opc urg" data-mot="${i}"><span class="emo" aria-hidden="true">${x[1]}</span><span class="opc-t">${esc(x[2])}</span></button>`).join('')}</div>
+      <div id="urgOtro"></div>
+      <button class="btn sec" id="urgAtras" style="margin-top:10px">Atrás</button></div>`;
+    $('#urgAtras').onclick = paso1;
+    m.querySelectorAll('[data-mot]').forEach(b => b.onclick = () => {
+      const x = motivos[Number(b.dataset.mot)];
+      if (x[2] !== 'Otro motivo') { f.categoria = x[0]; f.motivoUrg = x[2]; cerrar(); f.paso++; return pintarPaso(); }
+      $('#urgOtro').innerHTML = `<label for="urgTxt">Contá por qué es urgente (obligatorio)</label><input type="text" id="urgTxt" maxlength="60" placeholder="Ej: vidrios rotos en el piso de la sala de espera">
+        <button class="btn urg-si" id="urgOk" style="margin-top:8px">Continuar</button>`;
+      $('#urgTxt').focus();
+      $('#urgOk').onclick = () => { const t = val('#urgTxt'); if (!t) return toast('Contá por qué es urgente', true); f.categoria = 'URG'; f.motivoUrg = t; cerrar(); f.paso++; pintarPaso(); };
+    });
+  };
+  document.body.appendChild(m); paso1(); asegurarHist();
+}
 function fotoOpc() { const k = S.ini.categorias.find(c => c.cod === S.form.categoria); return !!(k && k.fotoOpc); }
 function catNombre(cod) { const k = S.ini.categorias.find(c => c.cod === cod); return k ? k.nombre : ''; }
 function pasoListo() {
@@ -900,12 +950,12 @@ function pintarPaso() {
   // Lo ya elegido, arriba de cada paso: edificio › lugar · qué pasa
   const xs = S.ini.sectores.find(x => x.id === f.sectorId);
   const lugarTxt = [f.ef && p !== 'ef' ? efCorto(f.ef) : '', (xs || String(f.sectorId).startsWith('GEN|')) && (p === 'que' || p === 'foto') ? (String(f.sectorId).startsWith('GEN|') ? (f.dondeTxt || 'Otro lugar') : partesSector(xs).sec) : ''].filter(Boolean).join(' › ');
-  const resumen = (lugarTxt || (k && p === 'foto')) ? `<p class="contexto">${lugarTxt ? '📍 ' + esc(lugarTxt) : ''}${k && p === 'foto' ? (lugarTxt ? ' · ' : '') + (k.emoji ? esc(k.emoji) + ' ' : '') + esc(k.nombre) : ''}</p>` : '';
+  const resumen = (lugarTxt || (k && p === 'foto')) ? `<p class="contexto">${lugarTxt ? '📍 ' + esc(lugarTxt) : ''}${k && p === 'foto' ? (lugarTxt ? ' · ' : '') + (UNIFICA.includes(k.cod) ? (f.motivoUrg ? '🚨 <b style="color:var(--rojo)">Urgente</b>: ' + esc(f.motivoUrg) : '🧹 Hay que limpiar (no urgente)') : (k.emoji ? esc(k.emoji) + ' ' : '') + esc(k.nombre)) : ''}</p>` : '';
   let cuerpo = '';
   if (p === 'que') {
     // Opciones según el tipo de edificio (en Bolívar hay menos opciones)
-    cuerpo = resumen + `<div class="opciones">${catsPara(f.ef).map(c => {
-      const on = f.categoria === c.cod;
+    cuerpo = resumen + `<div class="opciones">${opcionesQue(f.ef).map(c => {
+      const on = f.categoria === c.cod || (c.cod === 'LIMP' && UNIFICA.includes(f.categoria));
       return `<button class="opc ${c.urg ? 'urg' : ''} ${on ? 'on' : ''}" data-cat="${esc(c.cod)}">${c.emoji ? `<span class="emo" aria-hidden="true">${esc(c.emoji)}</span>` : ''}<span class="opc-t">${esc(c.nombre)}${c.desc ? `<small>${esc(c.desc)}</small>` : ''}</span>${on ? IC_CHECK : ''}</button>`;
     }).join('')}</div>`;
   } else if (p === 'foto') {
@@ -918,7 +968,9 @@ function pintarPaso() {
         <label for="desc">¿Es otro insumo? Detallalo acá</label><textarea id="desc" maxlength="100" placeholder="Ej: alcohol en gel">${esc(f.desc)}</textarea>
         <label>Foto (opcional)</label><div id="fFoto"></div>`;
     } else {
-      cuerpo = resumen + `<p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app. Es obligatoria.</p><div id="fFoto"></div>
+      cuerpo = resumen + (f.categoria === 'PRG'
+        ? `<div class="aviso-prg">📋 Sacale una foto a la <b>hoja de registro de tareas programadas</b> del sector: la planilla donde el personal de limpieza anota cada pasada (PET 5.11). Si no está, sacá una foto del lugar.</div>`
+        : `<p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app. Es obligatoria.</p>`) + `<div id="fFoto"></div>
       <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="${esc(ejDetalle(f.categoria))}">${esc(f.desc)}</textarea>`;
     }
   } else if (p === 'ef') {
@@ -946,7 +998,10 @@ function pintarPaso() {
   if ($('#cambiaGr')) $('#cambiaGr').onclick = () => { f.grupo = ''; pintarPaso(); };
   if (p === 'ef' && f.grupo) { if ($('#be')) $('#be').oninput = pintarEfLista; pintarEfLista(); }
   // Un toque en "qué pasa" y avanza solo a la foto (si cambia el motivo, se vuelve a sellar la foto)
-  document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { if (f.categoria !== b.dataset.cat) { f.insumos = []; f.bolsas = []; } f.categoria = b.dataset.cat; f.paso++; pintarPaso(); });
+  document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => {
+    if (b.dataset.cat === 'LIMP') { f.insumos = []; f.bolsas = []; return preguntarUrgencia(); }
+    if (f.categoria !== b.dataset.cat) { f.insumos = []; f.bolsas = []; } f.categoria = b.dataset.cat; f.motivoUrg = ''; f.paso++; pintarPaso();
+  });
   if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; const b = $('#pSig'); if (b && p === 'foto') b.disabled = !pasoListo(); };
   document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => {
     const x = b.dataset.ins, i = f.insumos.indexOf(x);
@@ -1056,7 +1111,7 @@ async function enviarSolicitud() {
   }
   const gen = String(f.sectorId).startsWith('GEN|');
   const descripcion = gen ? [String(f.dondeTxt).trim(), String(f.desc || '').trim()].filter(Boolean).join(' — ') : f.desc;
-  const datos = { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion, foto: f.foto, fotoTs: f.foto ? f.ts : 0,
+  const datos = { tipo: 'RECLAMO', sectorId: f.sectorId, categoria: f.categoria, efector: f.ef, descripcion, foto: f.foto, fotoTs: f.foto ? f.ts : 0, motivoUrgencia: f.motivoUrg || '',
     insumos: esInsumo() ? INSUMOS.filter(x => f.insumos.includes(x)) : undefined, bolsas: esInsumo() ? COLORES_BOLSA.map(c => c[0]).filter(c => f.bolsas.includes(c)) : undefined };
   store.set('rl_ultimo_ef', f.ef);
   if (encolar('crear', datos, 'la solicitud "' + catNombre(f.categoria) + '"')) {
