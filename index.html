@@ -136,6 +136,12 @@
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
+  .opc.off{opacity:.45;cursor:not-allowed;background:#f1f3f5}
+  .aviso-pil{background:#fff7d6;border:2px solid var(--am);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:14px}
+  .pil-box{border:2px dashed #b8c3cc;border-radius:14px;padding:12px 14px;margin:6px 0 14px;text-align:left;background:#fafbfc}
+  .pil-box.on{border:2px solid var(--am);background:#fff7d6}
+  .pil-t{font-weight:800;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pil-est{background:var(--am);color:var(--az);font-size:12px;padding:2px 8px;border-radius:8px}.pil-est.off{background:#e5e9ed;color:var(--tx2)}
   .urg-m{border-top:6px solid var(--rojo)}
   .urg-t{color:var(--rojo);margin:0 0 8px;font-size:24px}
   .urg-si{background:var(--rojo);color:#fff;border:2px solid var(--rojo);font-weight:800}
@@ -638,8 +644,19 @@ function vElegirRol() {
   app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
     <h1>Hola, ${esc(primerNombre(S.ini.user.nombre.replace(/ \(prueba.*$/, '')))}</h1>
     <p class="ayuda">¿Con qué rol querés entrar? Así ves la app como la ve cada persona. Lo que hagas queda registrado con tu nombre.</p>
+    <div class="pil-box ${pilotoOn() ? 'on' : ''}">
+      <div class="pil-t">🧪 Prueba piloto ${pilotoOn() ? '<span class="pil-est">ACTIVADA</span>' : '<span class="pil-est off">desactivada</span>'}</div>
+      <p class="ayuda" style="margin:4px 0 10px">${pilotoOn() ? 'Solo se puede pedir limpieza en ' + esc(((S.ini.piloto || {}).efs || []).map(efCorto).join(', ')) + '. Hospitales, CeSAC y el resto quedan apagados para todos.' : 'Activala para que, por ahora, solo se pueda pedir limpieza en Bolívar 1. Aplica a todos los usuarios.'}</p>
+      <button class="btn ${pilotoOn() ? 'sec' : 'cta'}" id="pilBtn">${pilotoOn() ? 'Desactivar la prueba piloto' : 'Activar la prueba piloto'}</button>
+    </div>
     <div class="opciones">${ROLES_PRUEBA.map(r => `<button class="opc" data-rol="${r[0]}"><span class="opc-t">${esc(r[1])}<small>${esc(r[2])}</small></span></button>`).join('')}</div>
     <button class="btn sec" style="margin-top:14px" onclick="cerrarSesion()">Cerrar sesión</button></div></main>`;
+  $('#pilBtn').onclick = async () => {
+    const on = !pilotoOn();
+    ocupado(true);
+    try { S.ini.piloto = await call('piloto', { on }); toast(on ? 'Prueba piloto activada: solo Bolívar 1' : 'Prueba piloto desactivada: todos los edificios habilitados'); vElegirRol(); }
+    catch (e) { toast(e.message, true); } finally { ocupado(false); }
+  };
   document.querySelectorAll('[data-rol]').forEach(b => b.onclick = async () => {
     ocupado(true);
     try {
@@ -857,7 +874,8 @@ function vNuevo(tipo) {
   S.pantalla = 'nuevo';
   const efs = S.ini.efectores;
   const ult = store.get('rl_ultimo_ef');
-  const ef = efs.length === 1 ? efs[0] : (efs.includes(ult) ? ult : '');
+  const okEfs = efs.filter(efOk);
+  const ef = okEfs.length === 1 && efs.length === 1 ? okEfs[0] : (okEfs.includes(ult) ? ult : (pilotoOn() && okEfs.length === 1 ? okEfs[0] : ''));
   const info = (S.ini.efInfo || {})[ef];
   S.form = { tipo, ef, grupo: ef ? ((info && info.g) || 'OTRO') : '', sectorId: '', categoria: '', desc: '', dondeTxt: '', foto: null, ts: 0, paso: 0,
     pasos: efs.length > 1 ? ['ef', 'donde', 'que', 'foto'] : ['donde', 'que', 'foto'] };
@@ -979,9 +997,12 @@ function pintarPaso() {
     }
   } else if (p === 'ef') {
     const gs = gruposEf();
-    if (!f.grupo && gs.length === 1) f.grupo = gs[0].g;
+    const gsOk = gs.filter(x => !x.off);
+    if (!f.grupo && gsOk.length === 1 && gs.length === 1) f.grupo = gsOk[0].g;
     if (!f.grupo) {
-      cuerpo = resumen + `<div class="opciones">${gs.map(g => `<button class="opc" data-gr="${g.g}"><span class="emo" aria-hidden="true">${GRUPOS_EF[g.g][1]}</span><span class="opc-t">${GRUPOS_EF[g.g][0]}<small>${g.efs.length === 1 ? esc(efCorto(g.efs[0])) : g.efs.length + ' establecimientos'}</small></span></button>`).join('')}</div>`;
+      cuerpo = resumen + (pilotoOn() && adminReal() ? `<div class="aviso-pil">🧪 <b>Prueba piloto:</b> por ahora solo se puede pedir limpieza en ${esc((S.ini.piloto.efs || []).map(efCorto).join(', '))}.</div>` : '') + `<div class="opciones">${gs.map(g => g.off
+        ? `<button class="opc off" disabled aria-disabled="true"><span class="emo" aria-hidden="true">${GRUPOS_EF[g.g][1]}</span><span class="opc-t">${GRUPOS_EF[g.g][0]}<small>${adminReal() ? 'No disponible durante la prueba piloto' : 'No disponible por ahora'}</small></span></button>`
+        : `<button class="opc" data-gr="${g.g}"><span class="emo" aria-hidden="true">${GRUPOS_EF[g.g][1]}</span><span class="opc-t">${GRUPOS_EF[g.g][0]}<small>${g.efs.length === 1 ? esc(efCorto(g.efs[0])) : g.efs.length + ' establecimientos'}</small></span></button>`).join('')}</div>`;
     } else {
       const g = gs.find(x => x.g === f.grupo);
       cuerpo = resumen + `<p class="contexto">${GRUPOS_EF[f.grupo][0]}${gs.length > 1 ? ` · <button class="lnk" id="cambiaGr">Cambiar</button>` : ''}</p>` +
@@ -1058,18 +1079,23 @@ function pintarDondeGen() {
 }
 const GRUPOS_EF = { BOLIVAR: ['Bolívar 1 – Ministerio', '🏛️'], HOSPITAL: ['Hospitales', '🏥'], CESAC: ['CeSAC', '🩺'], CEMAR: ['CEMAR', '🔬'], CMC: ['Casas de Medio Camino', '🏠'], OTRO: ['Otros edificios', '🏢'] };
 function efCorto(e) { const i = (S.ini.efInfo || {})[e]; return i && i.c ? i.c : e; }
+/** Prueba piloto: solo se puede cargar en los edificios habilitados (los demás se ven apagados) */
+/** El cartel de "prueba piloto" solo lo ve el administrador (también cuando prueba como otro rol) */
+function adminReal() { return (S.ini.user.rolReal || S.ini.user.rol) === 'ADMIN'; }
+function pilotoOn() { return !!(S.ini.piloto && S.ini.piloto.on); }
+function efOk(e) { return !pilotoOn() || (S.ini.piloto.efs || []).includes(e); }
 function gruposEf() {
   const info = S.ini.efInfo || {}, out = [];
   Object.keys(GRUPOS_EF).forEach(g => {
     const efs = S.ini.efectores.filter(e => ((info[e] && info[e].g) || 'OTRO') === g);
-    if (efs.length) out.push({ g, efs: efs.sort((a, b) => efCorto(a).localeCompare(efCorto(b), 'es', { numeric: true })) });
+    if (efs.length) out.push({ g, off: !efs.some(efOk), efs: efs.filter(efOk).concat(efs.filter(e => !efOk(e))).sort((a, b) => efCorto(a).localeCompare(efCorto(b), 'es', { numeric: true })) });
   });
   return out;
 }
 function pintarEfLista() {
   const f = S.form, q = norm(val('#be')), g = gruposEf().find(x => x.g === f.grupo); if (!g) return;
   const info = S.ini.efInfo || {};
-  const lista = g.efs.filter(e => !q || norm(e + ' ' + efCorto(e) + ' ' + ((info[e] || {}).d || '')).includes(q));
+  const lista = g.efs.filter(efOk).filter(e => !q || norm(e + ' ' + efCorto(e) + ' ' + ((info[e] || {}).d || '')).includes(q));
   $('#efLista').innerHTML = lista.length ? `<div class="opciones">${lista.map(e => `<button class="opc ${f.ef === e ? 'on' : ''}" data-ef="${esc(e)}"><span class="opc-t">${esc(efCorto(e))}<small>${esc(efCorto(e) !== e ? e : '')}${(info[e] || {}).d ? (efCorto(e) !== e ? ' · ' : '') + esc(info[e].d) : ''}</small></span>${f.ef === e ? IC_CHECK : ''}</button>`).join('')}</div>`
     : '<p class="ayuda">No encontré ese establecimiento.</p>';
   document.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { if (f.ef !== b.dataset.ef) { f.ef = b.dataset.ef; f.sectorId = ''; f.pisoAbierto = undefined; f.categoria = ''; } pintarEfLista(); $('#pSig').disabled = false; });
