@@ -74,7 +74,7 @@
   /* Formularios */
   .panel{background:var(--bl);border:1px solid var(--bo);border-radius:16px;padding:18px;margin-bottom:14px}
   label{display:block;font-weight:700;margin:16px 0 6px}
-  input[type=text],input[type=email],input[type=password],input[type=month],select,textarea{width:100%;padding:12px 13px;border:1.5px solid var(--bo);border-radius:10px;font:inherit;color:var(--az);background:var(--bl)}
+  input[type=text],input[type=email],input[type=password],input[type=month],input[type=date],input[type=tel],input[type=search],select,textarea{width:100%;padding:12px 13px;border:1.5px solid var(--bo);border-radius:10px;font:inherit;color:var(--az);background:var(--bl)}
   input:focus,select:focus,textarea:focus{outline:3px solid var(--cy);border-color:var(--az)}
   textarea{min-height:84px;resize:vertical}
   .btn{display:block;width:100%;margin-top:16px;padding:14px 18px;border-radius:12px;border:0;font-weight:700;font-size:16px;cursor:pointer;background:var(--az);color:var(--bl)}
@@ -136,6 +136,17 @@
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
+  .perfil{background:var(--bl);border:1px solid var(--bo);border-left:6px solid var(--cy);border-radius:12px;padding:10px 14px;margin:-4px 0 14px;display:grid;gap:2px}
+  .perfil b{font-size:17px}.perfil span{font-size:14px;color:var(--tx2)}
+  .nuevas-t{color:var(--az);margin:0 0 6px;font-size:22px}
+  .nuevas-l{margin:8px 0 14px;padding:0;list-style:none;display:grid;gap:6px}.nuevas-l li{background:var(--bl);border:1px solid var(--bo);border-radius:10px;padding:8px 10px;font-size:14px}
+  .tabla-r{width:100%;border-collapse:collapse;font-size:14px;background:var(--bl);border-radius:12px;overflow:hidden}
+  .tabla-r th,.tabla-r td{padding:8px 10px;border-bottom:1px solid var(--bo);text-align:left}.tabla-r td.n,.tabla-r th.n{text-align:right}
+  .tabla-r .mal{color:var(--rojo);font-weight:700}.tabla-r .am{color:#9a6b00;font-weight:700}
+  .kpi.am .v{color:#9a6b00}
+  .nom-acc{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.nom-acc .btn{flex:1 1 160px}
+  .card.baja{opacity:.6}
+  .nom-err{background:#fde8e8;border:1px solid var(--rojo);border-radius:10px;padding:8px 12px;font-size:13px;margin-top:10px;max-height:200px;overflow:auto}
   .opc.off{opacity:.45;cursor:not-allowed;background:#f1f3f5}
   .aviso-pil{background:#fff7d6;border:2px solid var(--am);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:14px}
   .pil-box{border:2px dashed #b8c3cc;border-radius:14px;padding:12px 14px;margin:6px 0 14px;text-align:left;background:#fafbfc}
@@ -434,7 +445,7 @@ function avisoEnviado(it, data) {
   if (it.accion === 'crear') toast('Tu solicitud quedó cargada: #' + data.id);
   else if (it.accion === 'conformidad' && Number(it.datos.satisfaccion) <= 2) toast('Se abrió el pedido nuevo #' + data.id);
   else toast('Enviado: ' + it.etiqueta);
-  if (S.pantalla === 'home' && S.tab && !['tab', 'norma', 'acc'].includes(S.tab)) cargarTab(true);
+  if (S.pantalla === 'home' && S.tab && !['tab', 'norma', 'acc', 'nom'].includes(S.tab)) cargarTab(true);
 }
 window.addEventListener('online', () => procesarCola(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) procesarCola(); });
@@ -460,7 +471,7 @@ function cerrarCapas() {
   let algo = false;
   const cam = $('#cam'); if (cam && cam.style.display === 'flex') { const b = $('#camCancelar'); if (b) b.click(); algo = true; }
   const z = $('#zoom'); if (z && z.style.display === 'flex') { z.style.display = 'none'; algo = true; }
-  ['modalEnc', 'modalSim'].forEach(id => { const m = document.getElementById(id); if (m) { m.remove(); algo = true; } });
+  ['modalEnc', 'modalSim', 'modalNuevas', 'modalNom'].forEach(id => { const m = document.getElementById(id); if (m) { m.remove(); algo = true; } });
   return algo;
 }
 window.addEventListener('popstate', () => {
@@ -698,6 +709,7 @@ function vHome() {
   const tabs = tabsRol();
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
   pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}.${btns.length ? ' ¿Qué querés gestionar hoy?' : ''}</h1>
+    ${perfilHTML()}
     ${btns.length ? '' : '<p class="ayuda" style="margin-top:-6px">Estas son tus tareas de limpieza. Al terminar cada una, entrá y tocá <b>Terminé</b>.</p>'}
     <div class="menu">${btns.map(b => `<button class="mbtn" onclick="vNuevo('${b[0]}')"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>
     <h2 style="margin-bottom:8px">${esc(tituloListas())}</h2>
@@ -712,7 +724,8 @@ function esFiscal() { return ['FISCAL', 'ADMIN'].includes(S.ini.user.rol); }
 function tabsRol() {
   const r = S.ini.user.rol;
   if (r === 'SOLICITANTE') return [['curso', 'En curso'], ['term', 'Terminadas']];
-  if (r === 'EMPRESA' || r === 'OPERARIO') return [['hacer', 'Pendientes'], ['fin', 'Finalizadas'], ['venc', 'Vencidas']];
+  if (r === 'EMPRESA') return [['res', 'Resumen'], ['hacer', 'Pendientes'], ['venc', 'Vencidas'], ['fin', 'Finalizadas'], ['nom', 'Nómina']];
+  if (r === 'OPERARIO') return [['hacer', 'Pendientes'], ['fin', 'Finalizadas'], ['venc', 'Vencidas']];
   const t = [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero'], ['norma', 'Pliego']];
   if (r === 'ADMIN') t.push(['acc', 'Accesos']);
   return t;
@@ -751,6 +764,7 @@ async function cargarTab(silencioso) {
   if (S.tab === 'tab') return vTablero();
   if (S.tab === 'norma') return vNormativa();
   if (S.tab === 'acc') return vAccesos();
+  if (S.tab === 'nom') return vNomina();
   const term = S.tab === 'term' || S.tab === 'fin';
   if (!silencioso) {
     c.innerHTML = (term ? `<div class="filtros"><input type="month" id="mes" value="${S.mes}"></div>` : '') + `<div id="lista">${SPIN}</div>`;
@@ -762,6 +776,7 @@ async function cargarTab(silencioso) {
       esFiscal() && !term ? call('incumplimientos', { estado: 'PENDIENTE' }) : Promise.resolve([])
     ]);
     S.incs = incs;
+    if (S.tab === 'res') { S.lista = data; actualizarConteos(data, []); return pintarResumen(data); }
     if (S.tab === 'fin') { S.lista = data.filter(s => ['RESUELTO', 'REVISION_FISCAL', 'RESPONDIDO', 'CERRADO'].includes(s.estado) && s.tipo !== 'NOTA_PEDIDO'); actualizarConteosEmpresa(); }
     else if (term) S.lista = data.filter(s => (esSolicitante() ? ['REVISION_FISCAL', 'CERRADO', 'ANULADO'] : ['CERRADO', 'ANULADO']).includes(s.estado));
     else {
@@ -770,7 +785,7 @@ async function cargarTab(silencioso) {
       actualizarConteos(data, incs);
     }
     pintarLista();
-    if (!term) encuestaPendiente(data);
+    if (!term) { encuestaPendiente(data); avisarNuevas(data); }
   } catch (e) { const l = $('#lista'); if (l) l.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
 }
 function pintarLista() {
@@ -990,9 +1005,11 @@ function pintarPaso() {
         <label for="desc">¿Es otro insumo? Detallalo acá</label><textarea id="desc" maxlength="100" placeholder="Ej: alcohol en gel">${esc(f.desc)}</textarea>
         <label>Foto (opcional)</label><div id="fFoto"></div>`;
     } else {
-      cuerpo = resumen + (f.categoria === 'PRG'
-        ? `<div class="aviso-prg">📋 Sacale una foto a la <b>hoja de registro de tareas programadas</b> del sector: la planilla donde el personal de limpieza anota cada pasada (PET 5.11). Si no está, sacá una foto del lugar.</div>`
-        : `<p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app. Es obligatoria.</p>`) + `<div id="fFoto"></div>
+      const esPrg = f.categoria === 'PRG';
+      cuerpo = resumen + (esPrg
+        ? `<p class="ayuda prg-q" style="margin-top:0"><b>¿Para qué es esta opción?</b> Para avisar que hoy no hicieron la limpieza de todos los días en este lugar. Si algo se ensució y hay que limpiarlo, volvé y elegí <b>Hay que limpiar</b>.</p>`
+        : `<p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app. Es obligatoria.</p>`) + `<div id="fFoto"></div>` + (esPrg
+        ? `<div class="aviso-prg">📋 <b>Por ejemplo:</b> si en el lugar hay una hoja donde el personal de limpieza anota cuándo pasó, sacale una foto a esa hoja. Si no hay ninguna hoja, sacale una foto al lugar.</div>` : '') + `
       <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="${esc(ejDetalle(f.categoria))}">${esc(f.desc)}</textarea>`;
     }
   } else if (p === 'ef') {
@@ -1735,6 +1752,235 @@ async function rechazarAcceso(id) {
   catch (e) { toast(e.message, true); } finally { ocupado(false); }
 }
 
+/* ---------- v4.15: datos del operario (nombre, empresa, turno) ---------- */
+function perfilHTML() {
+  const p = S.ini.perfil;
+  if (S.ini.user.rol !== 'OPERARIO' || !p) return '';
+  return `<div class="perfil"><b>${esc(p.nombre)}</b>${p.empresa ? `<span>Empresa: ${esc(p.empresa)}</span>` : ''}${p.turno ? `<span>Turno: ${esc(p.turno)}</span>` : ''}</div>`;
+}
+
+/* ---------- v4.15: aviso al operario cuando hay solicitudes nuevas ---------- */
+function avisarNuevas(data) {
+  if (S.ini.user.rol !== 'OPERARIO' || $('#modalNuevas')) return;
+  const k = 'rl_vistas_' + S.ini.user.email;
+  let vistas = [];
+  try { vistas = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { vistas = []; }
+  const pend = data.filter(s => s.tipo === 'RECLAMO' && ['ABIERTO', 'EN_CURSO'].includes(s.estado));
+  const nuevas = pend.filter(s => !vistas.includes(s.id));
+  try { localStorage.setItem(k, JSON.stringify(vistas.concat(nuevas.map(s => s.id)).slice(-300))); } catch (e) { /* sin memoria */ }
+  if (!nuevas.length) return;
+  try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { /* sin vibración */ }
+  const m = document.createElement('div'); m.id = 'modalNuevas'; m.className = 'modal';
+  m.innerHTML = `<div class="modal-c" role="dialog" aria-modal="true" aria-labelledby="nuevT">
+    <h2 id="nuevT" class="nuevas-t">🔔 ${nuevas.length === 1 ? 'Hay una solicitud nueva' : 'Hay ' + nuevas.length + ' solicitudes nuevas'}</h2>
+    <p style="margin:0">Tenés trabajo nuevo para hacer:</p>
+    <ul class="nuevas-l">${nuevas.slice(0, 4).map(s => `<li>${s.urgente ? '🚨 ' : ''}<b>${esc(s.categoria)}</b><br>${esc(caminoDe(s))}</li>`).join('')}${nuevas.length > 4 ? `<li>y ${nuevas.length - 4} más…</li>` : ''}</ul>
+    <button class="btn cta" id="nuevOk">Ver mis tareas</button></div>`;
+  document.body.appendChild(m); asegurarHist();
+  $('#nuevOk').onclick = () => { m.remove(); soltarHist(); if (S.tab !== 'hacer') cambiarTab('hacer'); };
+}
+
+/* ---------- v4.15: resumen de vencimientos para la empresa ---------- */
+const MIN_POR_VENCER = 60;
+function pintarResumen(data) {
+  const c = $('#lista'); if (!c) return;
+  const ahora = Date.now();
+  const act = data.filter(s => s.tipo !== 'NOTA_PEDIDO' && ['ABIERTO', 'EN_CURSO'].includes(s.estado));
+  const venc = act.filter(vencida).sort((a, b) => a.venc - b.venc);
+  const pronto = act.filter(s => !vencida(s) && s.venc && s.venc - ahora <= MIN_POR_VENCER * 60000).sort((a, b) => a.venc - b.venc);
+  const enPlazo = act.length - venc.length - pronto.length;
+  const porEf = {};
+  act.forEach(s => {
+    const e = porEf[s.efector] = porEf[s.efector] || { t: 0, v: 0, p: 0 };
+    e.t++; if (vencida(s)) e.v++; else if (pronto.includes(s)) e.p++;
+  });
+  const efs = Object.keys(porEf).sort((a, b) => (porEf[b].v - porEf[a].v) || (porEf[b].p - porEf[a].p) || efCorto(a).localeCompare(efCorto(b), 'es'));
+  c.innerHTML = `<p class="ayuda" style="margin-top:0">Solicitudes y órdenes de servicio sin terminar. Se actualiza al entrar.</p>
+    <div class="kpis">
+      <div class="kpi dest"><div class="v">${act.length}</div><div class="t">Sin terminar</div></div>
+      <div class="kpi mal"><div class="v">${venc.length}</div><div class="t">Vencidas</div></div>
+      <div class="kpi am"><div class="v">${pronto.length}</div><div class="t">Vencen en menos de 1 hora</div></div>
+      <div class="kpi bien"><div class="v">${enPlazo}</div><div class="t">En plazo</div></div>
+    </div>
+    ${efs.length > 1 ? `<h3 style="margin:16px 0 8px">Por edificio</h3><table class="tabla-r"><thead><tr><th>Edificio</th><th class="n">Sin terminar</th><th class="n">Por vencer</th><th class="n">Vencidas</th></tr></thead><tbody>
+      ${efs.map(e => `<tr><td>${esc(efCorto(e))}</td><td class="n">${porEf[e].t}</td><td class="n ${porEf[e].p ? 'am' : ''}">${porEf[e].p}</td><td class="n ${porEf[e].v ? 'mal' : ''}">${porEf[e].v}</td></tr>`).join('')}</tbody></table>` : ''}
+    <h3 style="margin:18px 0 8px">⏰ Vencen en menos de 1 hora (${pronto.length})</h3>
+    ${pronto.length ? pronto.map(card).join('') : '<p class="vacio">Ninguna por ahora.</p>'}
+    <h3 style="margin:18px 0 8px">🔴 Vencidas (${venc.length})</h3>
+    ${venc.length ? venc.map(card).join('') : '<p class="vacio">No hay vencidas.</p>'}`;
+}
+
+/* ---------- v4.15: nómina de personal de la empresa ---------- */
+const NOM_FUNCIONES = ['Operario/a', 'Supervisor/a', 'Encargado/a', 'Administrativo/a'];
+const NOM_COLS = [['apellido', 'APELLIDO'], ['nombre', 'NOMBRE'], ['cuil', 'CUIL'], ['email', 'MAIL'], ['tel', 'TELEFONO'], ['funcion', 'FUNCION'], ['ef', 'EDIFICIO'], ['turno', 'TURNO'], ['alta', 'FECHA ALTA'], ['baja', 'FECHA BAJA']];
+const NOM_ALIAS = { APELLIDO: 'apellido', APELLIDOS: 'apellido', NOMBRE: 'nombre', NOMBRES: 'nombre', CUIL: 'cuil', 'CUIL/DNI': 'cuil', DNI: 'cuil', MAIL: 'email', EMAIL: 'email', CORREO: 'email',
+  TELEFONO: 'tel', CELULAR: 'tel', FUNCION: 'funcion', PUESTO: 'funcion', EDIFICIO: 'ef', EFECTOR: 'ef', ESTABLECIMIENTO: 'ef', TURNO: 'turno', HORARIO: 'turno',
+  'FECHA ALTA': 'alta', 'FECHA DE ALTA': 'alta', ALTA: 'alta', 'FECHA BAJA': 'baja', 'FECHA DE BAJA': 'baja', BAJA: 'baja' };
+async function vNomina() {
+  const c = $('#cont'); c.innerHTML = SPIN;
+  try { S.nomina = await call('nomina', {}); pintarNomina(); }
+  catch (e) { c.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
+}
+function pintarNomina() {
+  const c = $('#cont'); if (!c) return;
+  const editar = ['EMPRESA', 'ADMIN'].includes(S.ini.user.rol);
+  const q = norm(S.nomQ || ''), bajas = !!S.nomBajas;
+  const l = (S.nomina || []).filter(x => (bajas || x.estado !== 'BAJA') && (!q || norm([x.apellido, x.nombre, x.cuil, x.funcion, efCorto(x.ef), x.turno].join(' ')).includes(q)));
+  const act = (S.nomina || []).filter(x => x.estado !== 'BAJA').length;
+  c.innerHTML = `<p class="ayuda" style="margin-top:0">Listado del personal de la empresa (${act} activos). Es solo un registro: no da acceso a la app.</p>
+    ${editar ? `<div class="nom-acc"><button class="btn cta" id="nomAdd">➕ Agregar persona</button><button class="btn sec" id="nomArch">📄 Cargar desde archivo</button></div>
+      <input type="file" id="nomFile" accept=".csv,.xlsx,.xls,text/csv" hidden>` : ''}
+    <div class="filtros"><input type="search" id="nomQ" placeholder="Buscar por nombre, CUIL o edificio" value="${esc(S.nomQ || '')}">
+      <label style="display:flex;gap:6px;align-items:center;margin:6px 0 0;font-weight:400"><input type="checkbox" id="nomBajas" ${bajas ? 'checked' : ''} style="width:auto"> Mostrar también las bajas</label></div>
+    <div id="nomL">${l.length ? l.map(x => `<div class="card ${x.estado === 'BAJA' ? 'baja' : ''}">
+      <div class="c1"><b>${esc(x.apellido)}, ${esc(x.nombre)}</b><span class="badge ${x.estado === 'BAJA' ? 'b-rojo' : 'b-ver'}">${x.estado === 'BAJA' ? 'Baja ' + esc(x.baja) : 'Activo'}</span></div>
+      <div class="c2">${esc(x.funcion)} · ${esc(efCorto(x.ef))}${x.turno ? ' · Turno ' + esc(x.turno) : ''}</div>
+      <div class="c3">CUIL ${esc(x.cuil)}${x.email ? ' · ' + esc(x.email) : ''}${x.tel ? ' · Tel. ' + esc(x.tel) : ''} · Alta ${esc(x.alta)}</div>
+      ${editar ? `<div class="fila2" style="margin-top:8px"><button class="btn sec" data-ned="${esc(x.id)}">Editar</button>${x.estado === 'BAJA' ? '' : `<button class="btn no" data-nbaja="${esc(x.id)}">Dar de baja</button>`}</div>` : ''}
+    </div>`).join('') : `<p class="vacio">${(S.nomina || []).length ? 'No hay personas que coincidan.' : 'Todavía no hay personas cargadas.'}</p>`}</div>`;
+  $('#nomQ').oninput = e => { S.nomQ = e.target.value; const pos = e.target.selectionStart; pintarNomina(); const i = $('#nomQ'); i.focus(); i.setSelectionRange(pos, pos); };
+  $('#nomBajas').onchange = e => { S.nomBajas = e.target.checked; pintarNomina(); };
+  if (!editar) return;
+  $('#nomAdd').onclick = () => formNomina(null);
+  $('#nomArch').onclick = () => modalArchivoNomina();
+  c.querySelectorAll('[data-ned]').forEach(b => b.onclick = () => formNomina(S.nomina.find(x => x.id === b.dataset.ned)));
+  c.querySelectorAll('[data-nbaja]').forEach(b => b.onclick = () => bajaNomina(S.nomina.find(x => x.id === b.dataset.nbaja)));
+}
+function hoyISO() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function isoDe(dmy) { const m = String(dmy || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; }
+function modalNom(html) {
+  const v = $('#modalNom'); if (v) v.remove();
+  const m = document.createElement('div'); m.id = 'modalNom'; m.className = 'modal';
+  m.innerHTML = `<div class="modal-c" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(m); asegurarHist();
+  m.cerrar = () => { m.remove(); soltarHist(); };
+  return m;
+}
+function formNomina(x) {
+  const efs = S.ini.efectores;
+  const m = modalNom(`<h2 style="margin-top:0">${x ? 'Editar persona' : 'Agregar persona'}</h2>
+    <div class="fila2"><div><label for="nAp">Apellido</label><input id="nAp" type="text" maxlength="60" value="${esc(x ? x.apellido : '')}"></div>
+      <div><label for="nNo">Nombre</label><input id="nNo" type="text" maxlength="60" value="${esc(x ? x.nombre : '')}"></div></div>
+    <label for="nCu">CUIL (11 números)</label><input id="nCu" type="text" inputmode="numeric" maxlength="13" placeholder="Ej: 20-12345678-3" value="${esc(x ? x.cuil : '')}">
+    <label for="nMa">Mail</label><input id="nMa" type="email" maxlength="80" value="${esc(x ? x.email : '')}">
+    <label for="nTe">Teléfono</label><input id="nTe" type="tel" inputmode="tel" maxlength="30" value="${esc(x ? x.tel : '')}">
+    <label for="nFu">Función</label><select id="nFu">${NOM_FUNCIONES.concat(x && x.funcion && !NOM_FUNCIONES.includes(x.funcion) ? [x.funcion] : []).map(f => `<option ${x && x.funcion === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
+    <label for="nEf">Edificio</label><select id="nEf">${efs.length > 1 ? '<option value="">Elegí el edificio</option>' : ''}${efs.map(e => `<option value="${esc(e)}" ${(x ? x.ef === e : efs.length === 1) ? 'selected' : ''}>${esc(efCorto(e))}</option>`).join('')}</select>
+    <label for="nTu">Turno</label><input id="nTu" type="text" maxlength="40" placeholder="Ej: lunes a viernes de 6 a 14 h" value="${esc(x ? x.turno : '')}">
+    <label for="nAl">Fecha de alta</label><input id="nAl" type="date" value="${x ? isoDe(x.alta) : hoyISO()}">
+    <div class="fila2" style="margin-top:14px"><button class="btn cta" id="nOk">Guardar</button><button class="btn sec" id="nCan">Cancelar</button></div>`);
+  $('#nCan').onclick = m.cerrar;
+  $('#nOk').onclick = async () => {
+    const d = { id: x ? x.id : '', apellido: val('#nAp'), nombre: val('#nNo'), cuil: val('#nCu'), email: val('#nMa'), tel: val('#nTe'), funcion: $('#nFu').value, ef: $('#nEf').value, turno: val('#nTu'), alta: $('#nAl').value };
+    if (!d.apellido || !d.nombre) return toast('Completá nombre y apellido', true);
+    if (d.cuil.replace(/\D/g, '').length !== 11) return toast('El CUIL tiene que tener 11 números', true);
+    if (!d.ef) return toast('Elegí el edificio', true);
+    ocupado(true);
+    try { S.nomina = await call('nominaGuardar', d); m.cerrar(); toast(x ? 'Datos actualizados' : 'Persona agregada a la nómina'); pintarNomina(); }
+    catch (e) { toast(e.message, true); } finally { ocupado(false); }
+  };
+}
+function bajaNomina(x) {
+  const m = modalNom(`<h2 style="margin-top:0">Dar de baja</h2><p><b>${esc(x.apellido)}, ${esc(x.nombre)}</b> · CUIL ${esc(x.cuil)}</p>
+    <label for="nBa">Fecha de baja</label><input id="nBa" type="date" value="${hoyISO()}">
+    <div class="fila2" style="margin-top:14px"><button class="btn no" id="nOk">Dar de baja</button><button class="btn sec" id="nCan">Cancelar</button></div>`);
+  $('#nCan').onclick = m.cerrar;
+  $('#nOk').onclick = async () => {
+    ocupado(true);
+    try { S.nomina = await call('nominaBaja', { id: x.id, fecha: $('#nBa').value }); m.cerrar(); toast('Baja registrada'); pintarNomina(); }
+    catch (e) { toast(e.message, true); } finally { ocupado(false); }
+  };
+}
+function modalArchivoNomina() {
+  const m = modalNom(`<h2 style="margin-top:0">Cargar desde archivo</h2>
+    <p class="ayuda" style="margin-top:0">Subí un Excel (.xlsx) o un .csv con estas columnas: <b>${NOM_COLS.map(c => c[1]).join(', ')}</b>.</p>
+    <ul class="ayuda" style="margin:0 0 10px;padding-left:18px"><li>Si el CUIL ya está cargado, se actualizan sus datos.</li><li>Si la fila tiene <b>FECHA BAJA</b>, se da de baja.</li><li>En EDIFICIO poné el nombre corto o el código (ej: BOLÍVAR 1).</li></ul>
+    <button class="btn sec" id="nModelo">⬇️ Bajar planilla modelo</button>
+    <button class="btn cta" id="nElegir" style="margin-top:8px">📄 Elegir archivo</button>
+    <div id="nPrev"></div>
+    <button class="btn sec" id="nCan" style="margin-top:8px">Cerrar</button>`);
+  $('#nCan').onclick = m.cerrar;
+  $('#nModelo').onclick = bajarModeloNomina;
+  $('#nElegir').onclick = () => { const f = $('#nomFile'); f.value = ''; f.click(); };
+  $('#nomFile').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    ocupado(true);
+    try { mostrarPrevNomina(await leerArchivoNomina(file)); }
+    catch (err) { toast(err.message, true); } finally { ocupado(false); }
+  };
+}
+function bajarModeloNomina() {
+  const ej = S.ini.efectores[0] ? efCorto(S.ini.efectores[0]) : 'BOLÍVAR 1';
+  const filas = [NOM_COLS.map(c => c[1]), ['Pérez', 'Juana', '27-12345678-4', 'juana@ejemplo.com', '11 5555-5555', 'Operario/a', ej, 'Lunes a viernes 6 a 14 h', '01/12/2026', '']];
+  const csv = '\ufeff' + filas.map(r => r.map(v => /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'nomina_modelo.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function parseCSV(txt) {
+  txt = txt.replace(/^\ufeff/, '');
+  const primera = txt.split(/\r?\n/)[0] || '';
+  const sep = (primera.match(/;/g) || []).length >= (primera.match(/,/g) || []).length ? ';' : ',';
+  const out = []; let fila = [], campo = '', comillas = false;
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (comillas) { if (ch === '"') { if (txt[i + 1] === '"') { campo += '"'; i++; } else comillas = false; } else campo += ch; }
+    else if (ch === '"') comillas = true;
+    else if (ch === sep) { fila.push(campo); campo = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && txt[i + 1] === '\n') i++; fila.push(campo); out.push(fila); fila = []; campo = ''; }
+    else campo += ch;
+  }
+  if (campo || fila.length) { fila.push(campo); out.push(fila); }
+  return out;
+}
+let XLSX_PROM = null;
+function cargarXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!XLSX_PROM) XLSX_PROM = new Promise((ok, mal) => {
+    const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload = () => ok(window.XLSX); sc.onerror = () => { XLSX_PROM = null; mal(new Error('No se pudo abrir el Excel. Probá guardarlo como .csv')); };
+    document.head.appendChild(sc);
+  });
+  return XLSX_PROM;
+}
+async function leerArchivoNomina(file) {
+  let filas;
+  if (/\.xlsx?$/i.test(file.name)) {
+    const X = await cargarXLSX();
+    const wb = X.read(await file.arrayBuffer(), { type: 'array' });
+    filas = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, dateNF: 'dd/mm/yyyy', defval: '' });
+  } else filas = parseCSV(await file.text());
+  filas = filas.map(r => r.map(v => String(v == null ? '' : v).trim()));
+  const iCab = filas.findIndex(r => r.some(v => NOM_ALIAS[norm(v).toUpperCase()]));
+  if (iCab < 0) throw new Error('No encontré la fila de títulos (APELLIDO, NOMBRE, CUIL…). Usá la planilla modelo.');
+  const claves = filas[iCab].map(v => NOM_ALIAS[norm(v).toUpperCase()] || '');
+  if (!claves.includes('cuil') || !claves.includes('apellido')) throw new Error('Faltan las columnas APELLIDO o CUIL');
+  const out = [];
+  filas.slice(iCab + 1).forEach((r, i) => {
+    if (!r.some(Boolean)) return;
+    const o = { _fila: iCab + i + 2 };
+    claves.forEach((k, j) => { if (k) o[k] = r[j] || ''; });
+    out.push(o);
+  });
+  if (!out.length) throw new Error('El archivo no tiene personas cargadas debajo de los títulos');
+  return out;
+}
+function mostrarPrevNomina(filas) {
+  const cuils = (S.nomina || []).map(x => x.cuil);
+  const nuevas = filas.filter(f => !cuils.includes(String(f.cuil || '').replace(/\D/g, ''))).length;
+  const bajas = filas.filter(f => f.baja).length;
+  $('#nPrev').innerHTML = `<div class="aviso-pil" style="margin-top:12px">Encontré <b>${filas.length}</b> personas: ${nuevas} nuevas, ${filas.length - nuevas} ya cargadas (se actualizan)${bajas ? `, ${bajas} con fecha de baja` : ''}.</div>
+    <button class="btn cta" id="nImp">Cargar ${filas.length} personas</button>`;
+  $('#nImp').onclick = async () => {
+    ocupado(true);
+    try {
+      const r = await call('nominaImportar', { filas });
+      S.nomina = r.lista; pintarNomina();
+      $('#nPrev').innerHTML = `<div class="aviso-pil" style="margin-top:12px">✅ Listo: ${r.altas} altas, ${r.act} actualizados, ${r.bajas} bajas.${r.errores.length ? ` <b>${r.errores.length} filas con error</b> (no se cargaron):` : ''}</div>
+        ${r.errores.length ? `<div class="nom-err">${r.errores.map(e => `Fila ${e.fila}: ${esc(e.error)}`).join('<br>')}</div>` : ''}`;
+    } catch (e) { toast(e.message, true); } finally { ocupado(false); }
+  };
+}
+
 /* ---------- pliego (normativa de consulta) ---------- */
 async function vNormativa() {
   const c = $('#cont');
@@ -1828,8 +2074,8 @@ async function instalar() {
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 /* ---------- refresco automático ---------- */
-setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'tab' && S.tab !== 'norma' && S.tab !== 'acc') pintarLista(); }, 30000);
-setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'fin' && S.tab !== 'tab' && S.tab !== 'norma' && S.tab !== 'acc' && S.token) cargarTab(true); }, 90000);
+setInterval(() => { if (S.pantalla === 'home' && !['tab', 'norma', 'acc', 'nom', 'res'].includes(S.tab)) pintarLista(); }, 30000);
+setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'fin' && S.tab !== 'tab' && S.tab !== 'norma' && S.tab !== 'acc' && S.tab !== 'nom' && S.token) cargarTab(true); }, 90000);
 
 boot();
 </script>
