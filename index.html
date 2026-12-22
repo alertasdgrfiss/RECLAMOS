@@ -937,7 +937,7 @@ function preguntarUrgencia() {
       <button class="btn sec" id="urgCan" style="margin-top:8px">Cancelar</button></div>`;
     $('#urgNo').onclick = () => { f.categoria = 'SUC'; f.motivoUrg = ''; cerrar(); f.paso++; pintarPaso(); };
     $('#urgSi').onclick = paso2;
-    $('#urgCan').onclick = cerrar;
+    $('#urgCan').onclick = () => { cerrar(); pintarPaso(); };
   };
   const paso2 = () => {
     m.innerHTML = `<div class="modal-c urg-m" role="dialog" aria-modal="true" aria-labelledby="urgT">
@@ -1024,7 +1024,12 @@ function pintarPaso() {
   if (p === 'ef' && f.grupo) { if ($('#be')) $('#be').oninput = pintarEfLista; pintarEfLista(); }
   // Un toque en "qué pasa" y avanza solo a la foto (si cambia el motivo, se vuelve a sellar la foto)
   document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => {
-    if (b.dataset.cat === 'LIMP') { f.insumos = []; f.bolsas = []; return preguntarUrgencia(); }
+    if (b.dataset.cat === 'LIMP') {
+      // Marca "Hay que limpiar" mientras se responde el pop-up (y desmarca la opción anterior)
+      document.querySelectorAll('[data-cat]').forEach(o => { o.classList.toggle('on', o === b); const ck = o.querySelector('svg'); if (ck && o !== b) ck.remove(); });
+      if (!b.querySelector('svg')) b.insertAdjacentHTML('beforeend', IC_CHECK);
+      f.insumos = []; f.bolsas = []; return preguntarUrgencia();
+    }
     if (f.categoria !== b.dataset.cat) { f.insumos = []; f.bolsas = []; } f.categoria = b.dataset.cat; f.motivoUrg = ''; f.paso++; pintarPaso();
   });
   if ($('#desc')) $('#desc').oninput = e => { f.desc = e.target.value; const b = $('#pSig'); if (b && p === 'foto') b.disabled = !pasoListo(); };
