@@ -1007,9 +1007,9 @@ function pintarPaso() {
     } else {
       const esPrg = f.categoria === 'PRG';
       cuerpo = resumen + (esPrg
-        ? `<p class="ayuda prg-q" style="margin-top:0"><b>¿Para qué es esta opción?</b> Para avisar que hoy no hicieron la limpieza de todos los días en este lugar. Si algo se ensució y hay que limpiarlo, volvé y elegí <b>Hay que limpiar</b>.</p>`
+        ? `<p class="ayuda prg-q" style="margin-top:0">Esta opción es para avisar que hoy no hicieron la limpieza de todos los días en este lugar.</p>`
         : `<p class="ayuda" style="margin-top:0">Sacala ahora con la cámara de la app. Es obligatoria.</p>`) + `<div id="fFoto"></div>` + (esPrg
-        ? `<div class="aviso-prg">📋 <b>Por ejemplo:</b> si en el lugar hay una hoja donde el personal de limpieza anota cuándo pasó, sacale una foto a esa hoja. Si no hay ninguna hoja, sacale una foto al lugar.</div>` : '') + `
+        ? `<div class="aviso-prg" style="margin-top:16px">📋 <b>Por ejemplo:</b> si en el lugar hay una hoja donde el personal de limpieza anota cuándo pasó, sacale una foto a esa hoja. Si no hay ninguna hoja, sacale una foto al lugar.</div>` : '') + `
       <label for="desc">Detalle (opcional)</label><textarea id="desc" maxlength="100" placeholder="${esc(ejDetalle(f.categoria))}">${esc(f.desc)}</textarea>`;
     }
   } else if (p === 'ef') {
