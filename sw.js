@@ -2,7 +2,7 @@
    Busca siempre la versión nueva en internet; si no hay conexión, muestra la última guardada.
    No guarda nada de los datos (los pedidos a Google pasan directo).
    v2: muestra las notificaciones push (Firebase) y abre la app al tocarlas. */
-const CACHE = 'limpieza-v2';
+const CACHE = 'limpieza-v3';
 const ARCHIVOS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -41,7 +41,7 @@ self.addEventListener('push', e => {
     self.registration.showNotification(titulo, {
       body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png',
       tag: d.tag || undefined, renotify: !!d.tag, vibrate: [200, 100, 200],
-      data: { url: d.url || self.registration.scope }
+      data: { url: self.registration.scope }   // siempre abre la app desde donde está instalada
     }),
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => cs.forEach(c => c.postMessage({ tipo: 'push', tag: d.tag || '' })))
   ]));
@@ -49,7 +49,7 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  const url = self.registration.scope;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
     const abierta = cs.find(c => c.url.startsWith(self.registration.scope));
     if (abierta) { abierta.postMessage({ tipo: 'push' }); return abierta.focus(); }
