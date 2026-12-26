@@ -2051,7 +2051,9 @@ function pintarAvisoPush() {
     ? 'Para recibir avisos en el iPhone, primero agregá la app a la pantalla de inicio: tocá <b>Compartir</b> <span aria-hidden="true">⬆️</span> y después <b>Agregar a inicio</b>. Abrila desde ese ícono.'
     : st === 'denied'
       ? 'Los avisos están bloqueados. Para activarlos, entrá a la configuración del navegador o del celular, buscá esta app y permití las notificaciones.'
-      : 'Activá los avisos para enterarte en el momento cuando terminen tu pedido y poder calificarlo.';
+      : ['OPERARIO', 'EMPRESA'].includes(S.ini.user.rol)
+        ? 'Activá los avisos para que te llegue una notificación apenas entre una solicitud nueva.'
+        : 'Activá los avisos para enterarte en el momento cuando terminen tu pedido y poder calificarlo.';
   c.innerHTML = `<div class="push-av"><div class="push-t">🔔 <b>Avisos al celular</b></div><p>${txt}</p>
     <div class="fila2">${st === 'default' ? '<button class="btn cta" id="pushSi">Activar avisos</button>' : ''}<button class="btn sec" id="pushNo">${st === 'default' ? 'Ahora no' : 'Entendido'}</button></div></div>`;
   if ($('#pushSi')) $('#pushSi').onclick = activarPush;
@@ -2078,7 +2080,9 @@ function ofrecerAvisosTrasEnviar() {
   $('#pushNoM').onclick = m.cerrar;
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
-  if (e.data && e.data.tipo === 'push' && S.pantalla === 'home' && S.token) cargarTab(true);
+  if (!e.data || !S.token) return;
+  if (e.data.tipo === 'abrir' && e.data.id) return vDetalle(String(e.data.id).replace(/[^A-Za-z0-9-]/g, ''));
+  if (e.data.tipo === 'push' && S.pantalla === 'home') cargarTab(true);
 });
 
 /* ---------- pliego (normativa de consulta) ---------- */
