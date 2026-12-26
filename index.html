@@ -136,6 +136,7 @@
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
+  .acc-link{margin-top:18px;text-align:center}.acc-link a{color:var(--az);font-weight:700}
   .push-av{background:#eaf7f5;border:2px solid var(--cy);border-radius:14px;padding:12px 14px;margin:-4px 0 14px}
   .push-av p{margin:4px 0 10px;font-size:14px}.push-t{font-size:16px}
   .perfil{background:var(--bl);border:1px solid var(--bo);border-left:6px solid var(--cy);border-radius:12px;padding:10px 14px;margin:-4px 0 14px;display:grid;gap:2px}
@@ -533,7 +534,7 @@ function vLogin(msg) {
     <label for="lem">Mail</label><input id="lem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar">
     <label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="••••••">
     <button class="btn cta" id="lbtn">Ingresar</button><p class="err" id="lerr">${esc(msg || '')}</p>
-    <button class="btn sec" onclick="vSinPin(val('#lem'))">No tengo PIN / Me lo olvidé</button></div></main>`;
+    <button class="btn sec" onclick="vPedirPin(val('#lem'))">No tengo PIN / Me lo olvidé</button></div></main>`;
   const go = async () => {
     const b = $('#lbtn'); b.disabled = true; $('#lerr').textContent = '';
     try {
@@ -550,18 +551,7 @@ function vLogin(msg) {
 }
 
 /* ---------- sin PIN: reenviar o pedir acceso ---------- */
-function vSinPin(mailPrevio) {
-  S.pantalla = 'login';
-  app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
-    <h1>¿Qué necesitás?</h1>
-    <div class="opciones">
-      <button class="opc" id="sp1"><span class="opc-t">Ya estoy registrado/a<small>Me olvidé el PIN o no me llegó: reenviármelo</small></span></button>
-      <button class="opc" id="sp2"><span class="opc-t">Es mi primera vez<small>Pedir acceso a la app. Lo revisa la DGRFISS y te avisamos por mail</small></span></button>
-    </div>
-    <button class="btn sec" style="margin-top:14px" onclick="vLogin()">Volver al ingreso</button></div></main>`;
-  $('#sp1').onclick = () => vPedirPin(mailPrevio);
-  $('#sp2').onclick = () => vSolicitarAcceso(mailPrevio);
-}
+function vSinPin(mailPrevio) { return vPedirPin(mailPrevio); }
 function cuilOk(c) {
   c = String(c || '').replace(/\D/g, ''); if (c.length !== 11) return false;
   const m = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]; let t = 0; for (let i = 0; i < 10; i++) t += +c[i] * m[i];
@@ -589,7 +579,7 @@ function vSolicitarAcceso(mailPrevio) {
       ${F.pertenece === 'MINISTERIO' ? '<p class="ayuda" style="margin-top:4px">Tiene que ser tu mail @buenosaires.gob.ar.</p>' : ''}
       <button class="btn cta" id="aEnv">Enviar solicitud</button>` : ''}
     <p class="err" id="aErr"></p>
-    <button class="btn sec" onclick="vSinPin()">Volver</button></div></main>`;
+    <button class="btn sec" onclick="vPedirPin()">Volver</button></div></main>`;
   const leer = () => { ['area:#aArea', 'empresa:#aEmp', 'funcion:#aFun', 'nombre:#aNom', 'apellido:#aApe', 'cuil:#aCuil', 'email:#aMail'].forEach(x => { const [k, sel] = x.split(':'); if ($(sel)) F[k] = val(sel); }); };
   document.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { leer(); if (F.pertenece !== b.dataset.per) F.funcion = ''; F.pertenece = b.dataset.per; vSolicitarAcceso(mailPrevio); });
   if ($('#aEnv')) $('#aEnv').onclick = async () => {
@@ -620,7 +610,9 @@ function vPedirPin(mailPrevio) {
     <p class="ayuda">Escribí el mail con el que estás registrado. Te mandamos un PIN nuevo a ese mismo mail.</p>
     <label for="pem">Mail</label><input id="pem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar" value="${esc(mailPrevio || '')}">
     <button class="btn cta" id="pbtn">Enviarme el PIN</button><p class="err" id="perr"></p>
-    <button class="btn sec" onclick="vSinPin()">Volver</button></div></main>`;
+    <button class="btn sec" onclick="vLogin()">Volver al ingreso</button>
+    <p class="ayuda acc-link">¿Todavía no te dieron de alta en la app? <a href="#" id="pAcc">Pedí acceso acá</a></p></div></main>`;
+  $('#pAcc').onclick = e => { e.preventDefault(); vSolicitarAcceso(val('#pem')); };
   const go = async () => {
     const b = $('#pbtn'), m = val('#pem');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { $('#perr').textContent = 'Escribí un mail válido.'; return; }
@@ -632,8 +624,10 @@ function vPedirPin(mailPrevio) {
       app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
         <h1>Revisá tu correo</h1>
         <p>Si <b>${esc(m)}</b> está habilitado, en unos minutos te llega un mail con tu PIN nuevo.</p>
-        <p class="ayuda">Revisá también la carpeta de correo no deseado. Si no te llega, pedile a la administración de la DGRFISS que revise tu alta.</p>
-        <button class="btn cta" onclick="vLogin();$('#lem').value=S.mailPin||''">Ir al ingreso</button></div></main>`;
+        <p class="ayuda">Revisá también la carpeta de correo no deseado.</p>
+        <button class="btn cta" onclick="vLogin();$('#lem').value=S.mailPin||''">Ir al ingreso</button>
+        <p class="ayuda acc-link">¿No te llega? Puede ser que todavía no te hayan dado de alta. <a href="#" id="pAcc2">Pedí acceso acá</a></p></div></main>`;
+      $('#pAcc2').onclick = ev => { ev.preventDefault(); vSolicitarAcceso(m); };
     } catch (e) { $('#perr').textContent = e.message === 'TIMEOUT' ? 'El servidor tardó demasiado. Probá de nuevo.' : e.message; b.disabled = false; }
   };
   $('#pbtn').onclick = go;
