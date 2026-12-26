@@ -136,6 +136,8 @@
   @media(min-width:600px){.modal{align-items:center}.modal-c{border-radius:16px}}
   .cont{font-size:12px;color:var(--tx2);text-align:right;margin:-8px 0 8px}.cont.lleno{color:#b42318;font-weight:700}
   .enc-p{font-weight:700;margin:14px 0 6px}
+  .push-av{background:#eaf7f5;border:2px solid var(--cy);border-radius:14px;padding:12px 14px;margin:-4px 0 14px}
+  .push-av p{margin:4px 0 10px;font-size:14px}.push-t{font-size:16px}
   .perfil{background:var(--bl);border:1px solid var(--bo);border-left:6px solid var(--cy);border-radius:12px;padding:10px 14px;margin:-4px 0 14px;display:grid;gap:2px}
   .perfil b{font-size:17px}.perfil span{font-size:14px;color:var(--tx2)}
   .nuevas-t{color:var(--az);margin:0 0 6px;font-size:22px}
@@ -715,12 +717,14 @@ function vHome() {
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
   pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}.${btns.length ? ' ¿Qué querés gestionar hoy?' : ''}</h1>
     ${perfilHTML()}
+    <div id="avisoPush"></div>
     ${btns.length ? '' : '<p class="ayuda" style="margin-top:-6px">Estas son tus tareas de limpieza. Al terminar cada una, entrá y tocá <b>Terminé</b>.</p>'}
     <div class="menu">${btns.map(b => `<button class="mbtn" onclick="${b[0] === 'NOMINA' ? 'vNomina()' : b[0] === 'MANT' ? 'proximamente()' : `vNuevo('${b[0]}')`}"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>
     <h2 style="margin-bottom:8px">${esc(tituloListas())}</h2>
     <nav class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t[0] ? 'on' : ''}" onclick="cambiarTab('${t[0]}')">${t[1]}<span class="cnt" id="cnt-${t[0]}"></span></button>`).join('')}</nav>
     <div id="cont"></div>`);
   cargarTab();
+  iniciarPush();
 }
 function cambiarTab(t) { S.tab = t; vHome(); }
 
@@ -1172,11 +1176,12 @@ async function enviarSolicitud() {
   store.set('rl_ultimo_ef', f.ef);
   if (encolar('crear', datos, 'la solicitud "' + catNombre(f.categoria) + '"')) {
     S.tab = S.tab || 'pend'; vHome();
-    return toast('¡Listo! Recibimos tu solicitud. Se termina de enviar sola.');
+    toast('¡Listo! Recibimos tu solicitud. Se termina de enviar sola.');
+    return ofrecerAvisosTrasEnviar();
   }
   // el celular no tiene lugar para guardarla: se manda al momento, como antes
   ocupado(true);
-  try { const r = await call('crear', datos); toast('Listo: se cargó ' + r.id); S.tab = S.tab || 'pend'; vHome(); }
+  try { const r = await call('crear', datos); toast('Listo: se cargó ' + r.id); S.tab = S.tab || 'pend'; vHome(); ofrecerAvisosTrasEnviar(); }
   catch (e) { toast(e.message, true); b.disabled = false; }
   finally { ocupado(false); }
 }
@@ -1991,6 +1996,90 @@ function mostrarPrevNomina(filas) {
     } catch (e) { toast(e.message, true); } finally { ocupado(false); }
   };
 }
+
+/* ---------- v4.16: notificaciones push (Firebase) ---------- */
+const FB_VER = '10.12.2';
+function pushSoportado() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function esIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function esInstalada() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+function cargarScript(src) {
+  return new Promise((ok, mal) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.appendChild(sc); });
+}
+let FB_MSG = null;
+async function fbMessaging() {
+  if (FB_MSG) return FB_MSG;
+  await cargarScript(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app-compat.js`);
+  await cargarScript(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-messaging-compat.js`);
+  if (!firebase.apps.length) firebase.initializeApp(S.ini.push.config);
+  FB_MSG = firebase.messaging();
+  return FB_MSG;
+}
+/** Pide (o renueva) el token del celular y lo guarda en el servidor */
+async function registrarPush() {
+  const reg = await navigator.serviceWorker.register('sw.js');
+  await navigator.serviceWorker.ready;
+  const msg = await fbMessaging();
+  const token = await msg.getToken({ vapidKey: S.ini.push.vapid, serviceWorkerRegistration: reg });
+  if (!token) throw new Error('No se pudo activar');
+  const k = 'rl_push_' + S.ini.user.email;
+  let ant = ''; try { ant = localStorage.getItem(k) || ''; } catch (e) { /* */ }
+  const dia = 'rl_push_dia_' + S.ini.user.email, hoy = new Date().toDateString();
+  let ultimo = ''; try { ultimo = localStorage.getItem(dia) || ''; } catch (e) { /* */ }
+  if (ant !== token || ultimo !== hoy) {
+    await call('pushRegistrar', { token, disp: (esIOS() ? 'iPhone' : /android/i.test(navigator.userAgent) ? 'Android' : 'Computadora') + ' · ' + navigator.userAgent.slice(0, 80) });
+    try { localStorage.setItem(k, token); localStorage.setItem(dia, hoy); } catch (e) { /* */ }
+  }
+  return token;
+}
+/** Al entrar: si ya dio permiso, renueva en silencio; si no, muestra el cartel para activarlos */
+async function iniciarPush() {
+  if (!S.ini || !S.ini.push) return;
+  if (pushSoportado() && Notification.permission === 'granted') { try { await registrarPush(); } catch (e) { console.warn('push', e); } }
+  pintarAvisoPush();
+}
+function estadoPush() {
+  if (!S.ini || !S.ini.push) return 'off';
+  if (!pushSoportado()) return esIOS() && !esInstalada() ? 'ios' : 'nosoporta';
+  return Notification.permission; // granted | denied | default
+}
+function pintarAvisoPush() {
+  const c = $('#avisoPush'); if (!c) return;
+  const st = estadoPush();
+  let posp = 0; try { posp = Number(localStorage.getItem('rl_push_luego') || 0); } catch (e) { /* */ }
+  if (st === 'granted' || st === 'off' || st === 'nosoporta' || Date.now() < posp) { c.innerHTML = ''; return; }
+  const txt = st === 'ios'
+    ? 'Para recibir avisos en el iPhone, primero agregá la app a la pantalla de inicio: tocá <b>Compartir</b> <span aria-hidden="true">⬆️</span> y después <b>Agregar a inicio</b>. Abrila desde ese ícono.'
+    : st === 'denied'
+      ? 'Los avisos están bloqueados. Para activarlos, entrá a la configuración del navegador o del celular, buscá esta app y permití las notificaciones.'
+      : 'Activá los avisos para enterarte en el momento cuando terminen tu pedido y poder calificarlo.';
+  c.innerHTML = `<div class="push-av"><div class="push-t">🔔 <b>Avisos al celular</b></div><p>${txt}</p>
+    <div class="fila2">${st === 'default' ? '<button class="btn cta" id="pushSi">Activar avisos</button>' : ''}<button class="btn sec" id="pushNo">${st === 'default' ? 'Ahora no' : 'Entendido'}</button></div></div>`;
+  if ($('#pushSi')) $('#pushSi').onclick = activarPush;
+  $('#pushNo').onclick = () => { try { localStorage.setItem('rl_push_luego', String(Date.now() + 3 * 864e5)); } catch (e) { /* */ } c.innerHTML = ''; };
+}
+async function activarPush() {
+  ocupado(true);
+  try {
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') { toast('No se activaron los avisos', true); return; }
+    await registrarPush();
+    toast('¡Listo! Te vamos a avisar cuando terminen tus pedidos');
+  } catch (e) { toast('No se pudieron activar los avisos: ' + e.message, true); }
+  finally { ocupado(false); pintarAvisoPush(); const m = $('#modalNom'); if (m && m.cerrar && m.dataset.push) m.cerrar(); }
+}
+/** Después de mandar una solicitud: buen momento para pedir el permiso */
+function ofrecerAvisosTrasEnviar() {
+  if (estadoPush() !== 'default') return;
+  const m = modalNom(`<div style="text-align:center"><div style="font-size:44px" aria-hidden="true">🔔</div><h2 style="margin:6px 0">¿Te avisamos cuando esté listo?</h2>
+    <p>Te mandamos una notificación al celular cuando terminen de limpiar, para que nos cuentes cómo quedó.</p>
+    <button class="btn cta" id="pushSiM" style="margin-top:10px">Sí, avisame</button><button class="btn sec" id="pushNoM" style="margin-top:8px">Ahora no</button></div>`);
+  m.dataset.push = '1';
+  $('#pushSiM').onclick = activarPush;
+  $('#pushNoM').onclick = m.cerrar;
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  if (e.data && e.data.tipo === 'push' && S.pantalla === 'home' && S.token) cargarTab(true);
+});
 
 /* ---------- pliego (normativa de consulta) ---------- */
 async function vNormativa() {
