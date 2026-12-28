@@ -53,6 +53,9 @@
   .mbtn .txt b{font-size:21px;line-height:1.1}
   .mbtn .txt small{font-size:13px;color:var(--cy);margin-top:6px;line-height:1.3}
   .mbtn:active{transform:translateY(1px)}
+  .capac{background:var(--bl);border:1px solid var(--bo);border-radius:16px;padding:14px;margin-bottom:16px}
+  .capac h2{margin:0 0 10px}
+  .capac video{display:block;width:100%;max-width:320px;aspect-ratio:9/16;margin:0 auto;border-radius:12px;background:var(--az)}
 
   /* Pestañas y tarjetas */
   .tabs{display:flex;gap:4px;border-bottom:2px solid var(--bo);margin-bottom:14px}
@@ -720,7 +723,7 @@ function vHome() {
     ${perfilHTML()}
     <div id="avisoPush"></div>
     ${btns.length ? '' : '<p class="ayuda" style="margin-top:-6px">Estas son tus tareas de limpieza. Al terminar cada una, entrá y tocá <b>Terminé</b>.</p>'}
-    <div class="menu">${btns.map(b => `<button class="mbtn" onclick="${b[0] === 'NOMINA' ? 'vNomina()' : (b[0] === 'MANT' || b[0] === 'CAPAC') ? 'proximamente()' : `vNuevo('${b[0]}')`}"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>
+    <div class="menu">${btns.map(b => `<button class="mbtn" onclick="${b[0] === 'NOMINA' ? 'vNomina()' : b[0] === 'CAPAC' ? 'vCapacitaciones()' : b[0] === 'MANT' ? 'proximamente()' : `vNuevo('${b[0]}')`}"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>
     <h2 style="margin-bottom:8px">${esc(tituloListas())}</h2>
     <nav class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t[0] ? 'on' : ''}" onclick="cambiarTab('${t[0]}')">${t[1]}<span class="cnt" id="cnt-${t[0]}"></span></button>`).join('')}</nav>
     <div id="cont"></div>`);
@@ -1776,6 +1779,23 @@ function proximamente() {
   const m = modalNom(`<div style="text-align:center"><div style="font-size:44px" aria-hidden="true">🛠️</div><h2 style="margin:6px 0">Próximamente</h2>
     <button class="btn cta" id="nOk" style="margin-top:14px">Entendido</button></div>`);
   $('#nOk').onclick = m.cerrar;
+}
+/* ---------- capacitaciones: videos para aprender a usar la app ----------
+   Para sumar un video: subí el .mp4 y su portada .jpg al repositorio (junto a index.html)
+   y agregá una línea a esta lista con el título y los nombres exactos de los archivos. */
+const CAPACITACIONES = [
+  { titulo: 'Cómo recuperar contraseña', video: 'video-recuperar-contrasena.mp4', portada: 'video-recuperar-contrasena.jpg' }
+];
+function vCapacitaciones() {
+  S.pantalla = 'capacitaciones';
+  pantalla(true, `<h1 class="tit">Capacitaciones</h1>
+    ${CAPACITACIONES.map(v => `<section class="capac"><h2>${esc(v.titulo)}</h2>
+      <video controls playsinline preload="none" poster="${esc(v.portada)}" src="${esc(v.video)}" aria-label="${esc(v.titulo)}"></video></section>`).join('')}`);
+  const vs = [...document.querySelectorAll('.capac video')];
+  vs.forEach(v => {
+    v.onplay = () => vs.forEach(o => { if (o !== v) o.pause(); });
+    v.onerror = () => toast('No se pudo cargar el video. Revisá la conexión y probá de nuevo.', true);
+  });
 }
 function perfilHTML() {
   const p = S.ini.perfil;
