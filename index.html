@@ -736,14 +736,14 @@ function tabsRol() {
   if (r === 'SOLICITANTE') return [['curso', 'En curso'], ['term', 'Terminadas']];
   if (r === 'EMPRESA') return [['res', 'Resumen'], ['hacer', 'Pendientes'], ['venc', 'Vencidas'], ['fin', 'Finalizadas']];
   if (r === 'OPERARIO') return [['hacer', 'Pendientes'], ['fin', 'Finalizadas'], ['venc', 'Vencidas']];
-  if (r === 'FISCAL') return [['ossin', 'Sin imprimir'], ['osimp', 'Impresas'], ['resf', 'Resumen'], ['exc', 'Excepciones'], ['norma', 'Pliego']];
+  if (r === 'FISCAL') return [['ossin', 'Órdenes de servicio'], ['osimp', 'Finalizadas'], ['resf', 'Resumen'], ['exc', 'Excepciones'], ['norma', 'Pliego']];
   const t = [['pend', 'En curso'], ['exc', 'Excepciones'], ['os', 'Órdenes de servicio'], ['term', 'Cerradas'], ['tab', 'Tablero'], ['norma', 'Pliego']];
   if (r === 'ADMIN') t.push(['acc', 'Accesos']);
   return t;
 }
 function tituloListas() {
   const r = S.ini.user.rol;
-  return r === 'SOLICITANTE' ? 'Mis solicitudes' : (r === 'EMPRESA' || r === 'OPERARIO') ? 'Mis tareas' : r === 'FISCAL' ? 'Órdenes de servicio' : 'Todos los edificios';
+  return r === 'SOLICITANTE' ? 'Mis solicitudes' : (r === 'EMPRESA' || r === 'OPERARIO') ? 'Mis tareas' : r === 'FISCAL' ? 'Mis edificios' : 'Todos los edificios';
 }
 function vencida(s) { return ['ABIERTO', 'EN_CURSO'].includes(s.estado) && s.venc && s.venc < Date.now(); }
 const FILTRO_TAB = {
@@ -1734,7 +1734,7 @@ async function imprimirOS(id) {
       <div class="pr-firmas"><div>Fiscalización<br>Firma y aclaración</div><div>Contratista – Representante Técnico<br>Firma, aclaración y fecha</div></div>`;
     await imprimirYEsperar();
     if (!os.impresoTs) {   // v4.19: la primera impresión saca la OS de "Sin imprimir"
-      try { const r = await call('osImpresa', { id: os.id }); if (r.primera) toast('OS marcada como impresa. Acordate de firmarla con la empresa.'); } catch (e) { /* se marca la próxima vez */ }
+      try { const r = await call('osImpresa', { id: os.id }); if (r.primera) toast('Listo: la OS pasó a Finalizadas. Acordate de firmarla con la empresa.'); } catch (e) { /* se marca la próxima vez */ }
       if (S.pantalla === 'home' && (S.tab === 'ossin' || S.tab === 'osimp' || S.tab === 'resf')) cargarTab();
     }
   } catch (e) { toast(e.message, true); } finally { ocupado(false); }
@@ -2103,7 +2103,7 @@ function cardOS(s) {
     <div class="c2">${esc(s.asunto || 'Orden de servicio')}</div>
     <div class="c3">${esc(s.sector ? caminoDe(s) : efCorto(s.efector))} · Emitida ${fh(s.emisionTs || s.alta)}</div>
     <div class="os-acc">${s.impresoTs
-      ? `<span class="os-ok">✅ Impresa el ${fh(s.impresoTs)}${s.impresoPor ? ' · ' + esc(s.impresoPor) : ''}</span>`
+      ? `<span class="os-ok">✅ Finalizada: impresa el ${fh(s.impresoTs)}${s.impresoPor ? ' · ' + esc(s.impresoPor) : ''}</span>`
       : `<span class="os-pend">⏱️ Sin imprimir ni firmar: ${diasTxt(s.diasSinImprimir || 0)}</span>`}
       <button class="btn ${s.impresoTs ? 'sec' : 'cta'}" onclick="event.stopPropagation();imprimirOS('${esc(s.id)}')">🖨️ ${s.impresoTs ? 'Volver a imprimir' : 'Imprimir'}</button></div></div>`;
 }
@@ -2121,8 +2121,8 @@ async function vOsFiscal(silencioso) {
     const sin = S.tab === 'ossin';
     const lista = l.filter(x => sin ? !x.impresoTs : !!x.impresoTs);
     if (sin) lista.sort((a, b) => (b.diasSinImprimir || 0) - (a.diasSinImprimir || 0));
-    $('#lista').innerHTML = (sin ? '<p class="ayuda" style="margin-top:0">Imprimilas, pegalas en el Libro y firmalas con la empresa. Al imprimir por primera vez pasan a "Impresas".</p>' : '') +
-      (lista.length ? lista.map(cardOS).join('') : `<p class="vacio">${sin ? '¡Todo al día! No hay órdenes de servicio sin imprimir.' : 'Todavía no hay órdenes de servicio impresas.'}</p>`);
+    $('#lista').innerHTML = (sin ? '<p class="ayuda" style="margin-top:0">Imprimilas, pegalas en el Libro y firmalas con la empresa. Una vez impresas pasan a "Finalizadas".</p>' : '') +
+      (lista.length ? lista.map(cardOS).join('') : `<p class="vacio">${sin ? '¡Todo al día! No hay órdenes de servicio para imprimir.' : 'Todavía no hay órdenes de servicio finalizadas.'}</p>`);
   } catch (e) { const x = $('#lista'); if (x) x.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
 }
 async function vResumenFiscal() {
@@ -2143,7 +2143,7 @@ async function vResumenFiscal() {
       ${varios ? `<h3 style="margin:16px 0 8px">Por edificio</h3><div class="tabla-sc"><table class="tabla-r tabla-f"><thead><tr><th>Edificio</th><th class="n">Abiert.</th><th class="n">Venc.</th><th class="n">Final.</th><th class="n">Incump.</th><th class="n">OS sin imp.</th></tr></thead><tbody>
         ${r.edificios.map(e => `<tr><td>${esc(e.corto)}</td><td class="n">${e.abiertas}</td><td class="n ${e.vencidas ? 'mal' : ''}">${e.vencidas}</td><td class="n">${e.finalizadas}</td><td class="n ${e.incPend ? 'am' : ''}">${e.incPend}</td><td class="n ${e.osSin ? 'mal' : ''}">${e.osSin}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${!r.edificios.length ? '<p class="vacio">Todavía no hay movimiento en tus edificios.</p>' : ''}
-      <div class="fila2" style="margin-top:16px"><button class="btn sec" onclick="cambiarTab('ossin')">Ver OS sin imprimir</button><button class="btn sec" onclick="cambiarTab('exc')">Ver incumplimientos</button></div>`;
+      <div class="fila2" style="margin-top:16px"><button class="btn sec" onclick="cambiarTab('ossin')">Ver órdenes de servicio</button><button class="btn sec" onclick="cambiarTab('exc')">Ver incumplimientos</button></div>`;
     pintarConteoOs((S.osFis || []).length ? S.osFis : []);
   } catch (e) { const x = $('#lista'); if (x) x.innerHTML = `<p class="vacio">${esc(e.message)}</p>`; }
 }
