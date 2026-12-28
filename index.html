@@ -803,6 +803,7 @@ async function cargarTab(silencioso) {
 }
 function pintarLista() {
   const l = $('#lista'); if (!l) return;
+  if (['ossin', 'osimp', 'resf', 'res'].includes(S.tab)) return;   // esas pestañas se dibujan aparte
   if (S.tab === 'exc') {
     const incs = S.incs || [];
     if (!S.lista.length && !incs.length) { l.innerHTML = `<p class="vacio">${VACIO_TAB.exc}</p>`; return; }
@@ -2241,7 +2242,7 @@ async function instalar() {
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 /* ---------- refresco automático ---------- */
-setInterval(() => { if (S.pantalla === 'home' && !['tab', 'norma', 'acc', 'nom', 'res', 'resf'].includes(S.tab)) pintarLista(); }, 30000);
+setInterval(() => { if (S.pantalla === 'home' && !['tab', 'norma', 'acc', 'nom', 'res', 'resf', 'ossin', 'osimp'].includes(S.tab)) pintarLista(); }, 30000);
 setInterval(() => { if (S.pantalla === 'home' && S.tab !== 'term' && S.tab !== 'fin' && S.tab !== 'tab' && S.tab !== 'norma' && S.tab !== 'acc' && S.tab !== 'nom' && S.token) cargarTab(true); }, 90000);
 
 boot();
