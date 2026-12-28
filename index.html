@@ -1738,7 +1738,7 @@ async function vAccesos() {
         <div class="c2">${esc(a.pertenece === 'EMPRESA' ? a.empresa : a.area)}</div>
         <div class="c3">${esc(a.funcion)} · pedido el ${fh(a.fecha)}</div>
         <div class="acc-f"><label>Rol</label><select data-r="${esc(a.id)}">${ROL_OPC.map(r => `<option value="${r}" ${a.rolSugerido === r ? 'selected' : ''}>${esc(ROL_N[r] || r)}</option>`).join('')}</select>
-        <label>Edificios (TODOS o nombres separados por coma, ej: CESAC 2, PIROVANO)</label><input type="text" data-e="${esc(a.id)}" value="TODOS">
+        <label>Edificios (TODOS o nombres separados por coma, ej: CESAC 2, PIROVANO)</label><input type="text" data-e="${esc(a.id)}" value="" placeholder="Ej: PIROVANO">
         <div class="fila2"><button class="btn ok" onclick="aprobarAcceso('${esc(a.id)}')">Aprobar</button><button class="btn no" onclick="rechazarAcceso('${esc(a.id)}')">Rechazar</button></div></div></div>`).join('');
   } catch (e) { c.innerHTML = `<p class="ayuda">${esc(e.message)}</p>`; }
 }
@@ -1946,7 +1946,7 @@ let XLSX_PROM = null;
 function cargarXLSX() {
   if (window.XLSX) return Promise.resolve(window.XLSX);
   if (!XLSX_PROM) XLSX_PROM = new Promise((ok, mal) => {
-    const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    const sc = document.createElement('script'); sc.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
     sc.onload = () => ok(window.XLSX); sc.onerror = () => { XLSX_PROM = null; mal(new Error('No se pudo abrir el Excel. Probá guardarlo como .csv')); };
     document.head.appendChild(sc);
   });
