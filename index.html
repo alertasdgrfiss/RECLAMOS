@@ -543,7 +543,9 @@ function vLogin(msg) {
     <label for="lem">Mail</label><input id="lem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar">
     <label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="••••••">
     <button class="btn cta" id="lbtn">Ingresar</button><p class="err" id="lerr">${esc(msg || '')}</p>
-    <button class="btn sec" onclick="vPedirPin(val('#lem'))">No tengo PIN / Me lo olvidé</button></div></main>`;
+    <button class="btn sec" onclick="vPedirPin(val('#lem'))">No tengo PIN / Me lo olvidé</button>
+    <p class="ayuda acc-link">¿Cómo entro? <a href="#" id="lVid">Mirá el video</a></p></div></main>`;
+  $('#lVid').onclick = e => { e.preventDefault(); vVideoIngreso(val('#lem')); };
   const go = async () => {
     const b = $('#lbtn'); b.disabled = true; $('#lerr').textContent = '';
     try {
@@ -715,18 +717,20 @@ function vHome() {
   ].filter(b => i.puedeCrear.includes(b[0]));
   // Solicitud de mantenimiento: por ahora solo avisa "Próximamente"
   if (i.puedeCrear.includes('RECLAMO') && i.user.rol !== 'FISCAL') btns.splice(1, 0, ['MANT', 'Solicitud de mantenimiento', 'Algo se rompió o no funciona']);
-  if (i.user.rol === 'FISCAL') btns.push(['CAPAC', 'Capacitaciones', 'Videos para aprender a usar la app']);
   if (i.user.rol === 'EMPRESA') btns.push(['NOMINA', 'Gestión de nómina', 'Altas, bajas y datos del personal']);
+  const gestiona = btns.length > 0;   // el operario no gestiona pedidos: ve primero sus tareas
+  btns.push(['CAPAC', 'Capacitaciones', 'Videos para aprender a usar la app']);
+  const menu = `<div class="menu">${btns.map(b => `<button class="mbtn" onclick="${b[0] === 'NOMINA' ? 'vNomina()' : b[0] === 'CAPAC' ? 'vCapacitaciones()' : b[0] === 'MANT' ? 'proximamente()' : `vNuevo('${b[0]}')`}"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>`;
   const tabs = tabsRol();
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
-  pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}.${btns.length ? ' ¿Qué querés gestionar hoy?' : ''}</h1>
+  pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}.${gestiona ? ' ¿Qué querés gestionar hoy?' : ''}</h1>
     ${perfilHTML()}
     <div id="avisoPush"></div>
-    ${btns.length ? '' : '<p class="ayuda" style="margin-top:-6px">Estas son tus tareas de limpieza. Al terminar cada una, entrá y tocá <b>Terminé</b>.</p>'}
-    <div class="menu">${btns.map(b => `<button class="mbtn" onclick="${b[0] === 'NOMINA' ? 'vNomina()' : b[0] === 'CAPAC' ? 'vCapacitaciones()' : b[0] === 'MANT' ? 'proximamente()' : `vNuevo('${b[0]}')`}"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>
+    ${gestiona ? '' : '<p class="ayuda" style="margin-top:-6px">Estas son tus tareas de limpieza. Al terminar cada una, entrá y tocá <b>Terminé</b>.</p>'}
+    ${gestiona ? menu : ''}
     <h2 style="margin-bottom:8px">${esc(tituloListas())}</h2>
     <nav class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t[0] ? 'on' : ''}" onclick="cambiarTab('${t[0]}')">${t[1]}<span class="cnt" id="cnt-${t[0]}"></span></button>`).join('')}</nav>
-    <div id="cont"></div>`);
+    <div id="cont"></div>${gestiona ? '' : `<div style="margin-top:22px">${menu}</div>`}`);
   cargarTab();
   iniciarPush();
 }
@@ -1788,9 +1792,24 @@ const CAPACITACIONES = [
 ];
 function vCapacitaciones() {
   S.pantalla = 'capacitaciones';
-  pantalla(true, `<h1 class="tit">Capacitaciones</h1>
-    ${CAPACITACIONES.map(v => `<section class="capac"><h2>${esc(v.titulo)}</h2>
-      <video controls playsinline preload="none" poster="${esc(v.portada)}" src="${esc(v.video)}" aria-label="${esc(v.titulo)}"></video></section>`).join('')}`);
+  pantalla(true, `<h1 class="tit">Capacitaciones</h1>${CAPACITACIONES.map(videoHTML).join('')}`);
+  activarVideos();
+}
+function videoHTML(v) {
+  return `<section class="capac"><h2>${esc(v.titulo)}</h2>
+    <video controls playsinline preload="none" poster="${esc(v.portada)}" src="${esc(v.video)}" aria-label="${esc(v.titulo)}"></video></section>`;
+}
+/* el mismo video, para quien todavía no puede entrar (enlace en la pantalla de ingreso) */
+function vVideoIngreso(mailPrevio) {
+  S.pantalla = 'login';
+  app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
+    ${videoHTML(CAPACITACIONES[0])}
+    <button class="btn cta" id="vVolver">Volver al ingreso</button></div></main>`;
+  window.scrollTo(0, 0);
+  $('#vVolver').onclick = () => { vLogin(); $('#lem').value = mailPrevio || ''; };
+  activarVideos();
+}
+function activarVideos() {
   const vs = [...document.querySelectorAll('.capac video')];
   vs.forEach(v => {
     v.onplay = () => vs.forEach(o => { if (o !== v) o.pause(); });
