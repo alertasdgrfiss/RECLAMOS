@@ -1204,7 +1204,6 @@ function mostrarSimilares(sim) {
     ${sim.map(x => `<div class="card sim ${x.mismaCategoria ? 'urg' : ''}"><div class="c1"><b>#${esc(x.id)}</b>${x.mismaCategoria ? '<span class="badge b-rojo">Mismo motivo</span>' : ''}</div>
       <div class="c2">${esc(x.categoria)}</div>
       <div class="c3">${esc(x.sector)} · cargada ${cuando(x.alta)} · ${x.personas === 1 ? 'la reportó 1 persona' : 'la reportaron ' + x.personas + ' personas'}</div>
-      ${x.descripcion ? `<div class="c3">"${esc(x.descripcion)}"</div>` : ''}
       ${x.mia ? '<p class="ayuda" style="margin:6px 0 0">Este ya lo reportaste vos.</p>' : `<button class="btn cta" style="margin-top:8px" data-adh="${esc(x.id)}">Sí, es lo mismo</button>`}</div>`).join('')}
     <button class="btn sec" id="simNueva">No, es otro problema: cargar nueva</button>
     <button class="btn sec" id="simCancel">Cancelar</button></div>`;
