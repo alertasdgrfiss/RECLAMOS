@@ -1509,8 +1509,8 @@ function botonesAccion(acc, s) {
   if (acc.includes('CONFORMIDAD')) {
     const bot = `<p style="margin:0 0 4px;font-weight:700">¿Quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">👍 Quedó bien</button><button class="btn no" onclick="formNoConforme()">👎 Quedó mal</button></div>`;
     const rolU = S.ini.user.rol;
-    if (yoCreador && !['EMPRESA', 'OPERARIO'].includes(rolU)) sol.push(`<div id="encDet">${encuestaHTML()}</div>`);
-    else if (esFiscal()) fis.push(bot);
+    if (yoCreador && !['EMPRESA', 'OPERARIO', 'FISCAL'].includes(rolU)) sol.push(`<div id="encDet">${encuestaHTML()}</div>`);
+    else if (rolU === 'ADMIN') fis.push(bot);   // v4.20: el fiscal no cierra ni califica solicitudes
   }
   if (acc.includes('EMITIR_OS')) fis.push(`<p class="ayuda" style="margin:0 0 4px">Al emitir se le asigna el número correlativo y se notifica a la empresa. Después se asienta en el Libro (LO en hospitales, LNP en CeSAC).</p><button class="btn cta" onclick="emitirOS()">Emitir OS</button>`);
   if (acc.includes('FOLIO')) fis.push(`<button class="btn sec" onclick="formFolio()">Cargar folio firmado del Libro</button>`);
@@ -1664,7 +1664,7 @@ function armarEncuesta(cont, s, alTerminar) {
 }
 /** Al entrar, si el solicitante tiene solicitudes terminadas sin calificar, se lo pregunta */
 function encuestaPendiente(data) {
-  if (['EMPRESA', 'OPERARIO'].includes(S.ini.user.rol) || $('#modalEnc') || $('#modalSim')) return;
+  if (['EMPRESA', 'OPERARIO', 'FISCAL'].includes(S.ini.user.rol) || $('#modalEnc') || $('#modalSim')) return;
   S.encOmitidas = S.encOmitidas || [];
   const yo = String(S.ini.user.email || '').toLowerCase();
   const s = data.find(x => x.tipo === 'RECLAMO' && x.estado === 'RESUELTO' && String(x.creadoPor).toLowerCase() === yo && !S.encOmitidas.includes(x.id) && !enCola('conformidad', x.id));
@@ -2103,6 +2103,7 @@ function pintarAvisoPush() {
       ? 'Los avisos están bloqueados. Para activarlos, entrá a la configuración del navegador o del celular, buscá esta app y permití las notificaciones.'
       : ['OPERARIO', 'EMPRESA'].includes(S.ini.user.rol)
         ? 'Activá los avisos para que te llegue una notificación apenas entre una solicitud nueva.'
+        : S.ini.user.rol === 'FISCAL' ? 'Activá los avisos para enterarte en el momento cuando terminen tu pedido.'
         : 'Activá los avisos para enterarte en el momento cuando terminen tu pedido y poder calificarlo.';
   c.innerHTML = `<div class="push-av"><div class="push-t">🔔 <b>Avisos al celular</b></div><p>${txt}</p>
     <div class="fila2">${st === 'default' ? '<button class="btn cta" id="pushSi">Activar avisos</button>' : ''}<button class="btn sec" id="pushNo">${st === 'default' ? 'Ahora no' : 'Entendido'}</button></div></div>`;
@@ -2123,7 +2124,7 @@ async function activarPush() {
 function ofrecerAvisosTrasEnviar() {
   if (estadoPush() !== 'default') return;
   const m = modalNom(`<div style="text-align:center"><div style="font-size:44px" aria-hidden="true">🔔</div><h2 style="margin:6px 0">¿Te avisamos cuando esté listo?</h2>
-    <p>Te mandamos una notificación al celular cuando terminen de limpiar, para que nos cuentes cómo quedó.</p>
+    <p>Te mandamos una notificación al celular cuando terminen de limpiar${S.ini.user.rol === 'FISCAL' ? '' : ', para que nos cuentes cómo quedó'}.</p>
     <button class="btn cta" id="pushSiM" style="margin-top:10px">Sí, avisame</button><button class="btn sec" id="pushNoM" style="margin-top:8px">Ahora no</button></div>`);
   m.dataset.push = '1';
   $('#pushSiM').onclick = activarPush;
