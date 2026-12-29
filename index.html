@@ -53,9 +53,6 @@
   .mbtn .txt b{font-size:21px;line-height:1.1}
   .mbtn .txt small{font-size:13px;color:var(--cy);margin-top:6px;line-height:1.3}
   .mbtn:active{transform:translateY(1px)}
-  .capac{background:var(--bl);border:1px solid var(--bo);border-radius:16px;padding:14px;margin-bottom:16px}
-  .capac h2{margin:0 0 10px}
-  .capac video{display:block;width:100%;max-width:320px;aspect-ratio:9/16;margin:0 auto;border-radius:12px;background:var(--az)}
 
   /* Pestañas y tarjetas */
   .tabs{display:flex;gap:4px;border-bottom:2px solid var(--bo);margin-bottom:14px}
@@ -149,12 +146,6 @@
   .push-av p{margin:4px 0 10px;font-size:14px}.push-t{font-size:16px}
   .perfil{background:var(--bl);border:1px solid var(--bo);border-left:6px solid var(--cy);border-radius:12px;padding:10px 14px;margin:-4px 0 14px;display:grid;gap:2px}
   .perfil b{font-size:17px}.perfil span{font-size:14px;color:var(--tx2)}
-  /* v4.22: pantalla de color al tocar un aviso (azul = común, rojo = urgente) */
-  #pantAviso{position:fixed;inset:0;z-index:40;background:var(--az);color:var(--bl);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px 22px;gap:18px;cursor:pointer;overflow:auto}
-  #pantAviso.urgente{background:var(--rojo)}
-  #pantAviso .pa-e{font-size:72px;line-height:1}
-  #pantAviso .pa-t{font-size:38px;font-weight:800;line-height:1.12;max-width:13em;overflow-wrap:anywhere}
-  #pantAviso .pa-o{font-size:20px;font-weight:700}
   .nuevas-t{color:var(--az);margin:0 0 6px;font-size:22px}
   .nuevas-l{margin:8px 0 14px;padding:0;list-style:none;display:grid;gap:6px}.nuevas-l li{background:var(--bl);border:1px solid var(--bo);border-radius:10px;padding:8px 10px;font-size:14px}
   .tabla-r{width:100%;border-collapse:collapse;font-size:14px;background:var(--bl);border-radius:12px;overflow:hidden}
@@ -336,7 +327,6 @@ const ICONOS = {
 const IC_VOLVER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#153244" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 
 let ID_INICIAL = '', IMPRIMIR_INICIAL = false;
-let AVISO_TOCADO = false, SIN_CARTEL = false;   // v4.22: la app se abrió tocando un aviso de solicitud nueva
 const S = { token: null, ini: null, tab: 'pend', lista: [], mes: mesActual(), tef: '', form: null, det: null, pantalla: 'home' };
 const EST = { ABIERTO: ['Abierto', 'b-cy'], EN_CURSO: ['En curso', 'b-am'], RESUELTO: ['Finalizado · espera validación', 'b-ver'], REVISION_FISCAL: ['Para validar (fiscal)', 'b-rojo'], RESPONDIDO: ['Respondida', 'b-ver'], PRE_OS: ['Pre-OS · falta emitir', 'b-am'], CERRADO: ['Cerrado', 'b-gris'], ANULADO: ['Anulado', 'b-gris'] };
 const TIPO_N = { RECLAMO: 'Solicitud de limpieza', ORDEN_SERVICIO: 'Orden de servicio', NOTA_PEDIDO: 'Nota de pedido' };
@@ -529,8 +519,6 @@ window.onerror = function (msg, src, linea) { pantallaError('script (línea ' + 
 async function boot() {
   ID_INICIAL = String(new URLSearchParams(location.search).get('id') || '').replace(/[^A-Za-z0-9-]/g, '');
   IMPRIMIR_INICIAL = new URLSearchParams(location.search).get('imprimir') === '1';
-  AVISO_TOCADO = new URLSearchParams(location.search).get('aviso') === '1';
-  if (AVISO_TOCADO) history.replaceState(null, '', location.pathname);   // al recargar no se repite
   S.token = store.get('rl_token');
   if (!S.token) return vLogin();
   try {
@@ -552,9 +540,7 @@ function vLogin(msg) {
     <label for="lem">Mail</label><input id="lem" type="email" autocomplete="username" placeholder="nombre@buenosaires.gob.ar">
     <label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="••••••">
     <button class="btn cta" id="lbtn">Ingresar</button><p class="err" id="lerr">${esc(msg || '')}</p>
-    <button class="btn sec" onclick="vPedirPin(val('#lem'))">No tengo PIN / Me lo olvidé</button>
-    <p class="ayuda acc-link">¿Cómo entro? <a href="#" id="lVid">Mirá el video</a></p></div></main>`;
-  $('#lVid').onclick = e => { e.preventDefault(); vVideoIngreso(val('#lem')); };
+    <button class="btn sec" onclick="vPedirPin(val('#lem'))">No tengo PIN / Me lo olvidé</button></div></main>`;
   const go = async () => {
     const b = $('#lbtn'); b.disabled = true; $('#lerr').textContent = '';
     try {
@@ -666,10 +652,6 @@ function entrar() {
   pintarCola(); setTimeout(() => procesarCola(true), 500);
   const real = S.ini.user.rolReal || S.ini.user.rol;
   if (real === 'ADMIN' && !sessionStorage.getItem('rl_rol_ok')) return vElegirRol();
-  if (AVISO_TOCADO) {
-    AVISO_TOCADO = false;
-    if (S.ini.user.rol === 'OPERARIO') { ID_INICIAL = ''; return abrirDesdeAviso(); }
-  }
   if (ID_INICIAL) abrirInicial(); else vHome();
 }
 function vElegirRol() {
@@ -730,20 +712,18 @@ function vHome() {
   ].filter(b => i.puedeCrear.includes(b[0]));
   // Solicitud de mantenimiento: por ahora solo avisa "Próximamente"
   if (i.puedeCrear.includes('RECLAMO') && i.user.rol !== 'FISCAL') btns.splice(1, 0, ['MANT', 'Solicitud de mantenimiento', 'Algo se rompió o no funciona']);
+  if (i.user.rol === 'FISCAL') btns.push(['CAPAC', 'Capacitaciones', 'Videos para aprender a usar la app']);
   if (i.user.rol === 'EMPRESA') btns.push(['NOMINA', 'Gestión de nómina', 'Altas, bajas y datos del personal']);
-  const gestiona = btns.length > 0;   // el operario no gestiona pedidos: ve primero sus tareas
-  btns.push(['CAPAC', 'Capacitaciones', 'Videos para aprender a usar la app']);
-  const menu = `<div class="menu">${btns.map(b => `<button class="mbtn" onclick="${b[0] === 'NOMINA' ? 'vNomina()' : b[0] === 'CAPAC' ? 'vCapacitaciones()' : b[0] === 'MANT' ? 'proximamente()' : `vNuevo('${b[0]}')`}"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>`;
   const tabs = tabsRol();
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
-  pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}.${gestiona ? ' ¿Qué querés gestionar hoy?' : ''}</h1>
+  pantalla(false, `<h1 class="tit">Hola, ${esc(primerNombre(i.user.nombre))}.${btns.length ? ' ¿Qué querés gestionar hoy?' : ''}</h1>
     ${perfilHTML()}
     <div id="avisoPush"></div>
-    ${gestiona ? '' : '<p class="ayuda" style="margin-top:-6px">Estas son tus tareas de limpieza. Al terminar cada una, entrá y tocá <b>Terminé</b>.</p>'}
-    ${gestiona ? menu : ''}
+    ${btns.length ? '' : '<p class="ayuda" style="margin-top:-6px">Estas son tus tareas de limpieza. Al terminar cada una, entrá y tocá <b>Terminé</b>.</p>'}
+    <div class="menu">${btns.map(b => `<button class="mbtn" onclick="${b[0] === 'NOMINA' ? 'vNomina()' : (b[0] === 'MANT' || b[0] === 'CAPAC') ? 'proximamente()' : `vNuevo('${b[0]}')`}"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>
     <h2 style="margin-bottom:8px">${esc(tituloListas())}</h2>
     <nav class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t[0] ? 'on' : ''}" onclick="cambiarTab('${t[0]}')">${t[1]}<span class="cnt" id="cnt-${t[0]}"></span></button>`).join('')}</nav>
-    <div id="cont"></div>${gestiona ? '' : `<div style="margin-top:22px">${menu}</div>`}`);
+    <div id="cont"></div>`);
   cargarTab();
   iniciarPush();
 }
@@ -1193,7 +1173,8 @@ async function enviarSolicitud() {
     try { sim = await Promise.race([call('similares', { sectorId: f.sectorId, categoria: f.categoria, efector: f.ef }), new Promise(r => setTimeout(() => r([]), 8000))]); }
     catch (e) { sim = []; }
     ocupado(false);
-    if (sim && sim.length) { b.disabled = false; return mostrarSimilares(sim); }
+    sim = (sim || []).filter(x => x.mismaCategoria);   // solo pregunta si ya hay una abierta por lo mismo en ese lugar
+    if (sim.length) { b.disabled = false; return mostrarSimilares(sim); }
   }
   const gen = String(f.sectorId).startsWith('GEN|');
   const descripcion = gen ? [String(f.dondeTxt).trim(), String(f.desc || '').trim()].filter(Boolean).join(' — ') : f.desc;
@@ -1522,8 +1503,8 @@ function botonesAccion(acc, s) {
   if (acc.includes('CONFORMIDAD')) {
     const bot = `<p style="margin:0 0 4px;font-weight:700">¿Quedó bien?</p><div class="fila2"><button class="btn ok" onclick="conformidad(true)">👍 Quedó bien</button><button class="btn no" onclick="formNoConforme()">👎 Quedó mal</button></div>`;
     const rolU = S.ini.user.rol;
-    if (yoCreador && !['EMPRESA', 'OPERARIO', 'FISCAL'].includes(rolU)) sol.push(`<div id="encDet">${encuestaHTML()}</div>`);
-    else if (rolU === 'ADMIN') fis.push(bot);   // v4.20: el fiscal no cierra ni califica solicitudes
+    if (yoCreador && !['EMPRESA', 'OPERARIO'].includes(rolU)) sol.push(`<div id="encDet">${encuestaHTML()}</div>`);
+    else if (esFiscal()) fis.push(bot);
   }
   if (acc.includes('EMITIR_OS')) fis.push(`<p class="ayuda" style="margin:0 0 4px">Al emitir se le asigna el número correlativo y se notifica a la empresa. Después se asienta en el Libro (LO en hospitales, LNP en CeSAC).</p><button class="btn cta" onclick="emitirOS()">Emitir OS</button>`);
   if (acc.includes('FOLIO')) fis.push(`<button class="btn sec" onclick="formFolio()">Cargar folio firmado del Libro</button>`);
@@ -1677,7 +1658,7 @@ function armarEncuesta(cont, s, alTerminar) {
 }
 /** Al entrar, si el solicitante tiene solicitudes terminadas sin calificar, se lo pregunta */
 function encuestaPendiente(data) {
-  if (['EMPRESA', 'OPERARIO', 'FISCAL'].includes(S.ini.user.rol) || $('#modalEnc') || $('#modalSim')) return;
+  if (['EMPRESA', 'OPERARIO'].includes(S.ini.user.rol) || $('#modalEnc') || $('#modalSim')) return;
   S.encOmitidas = S.encOmitidas || [];
   const yo = String(S.ini.user.email || '').toLowerCase();
   const s = data.find(x => x.tipo === 'RECLAMO' && x.estado === 'RESUELTO' && String(x.creadoPor).toLowerCase() === yo && !S.encOmitidas.includes(x.id) && !enCola('conformidad', x.id));
@@ -1797,40 +1778,6 @@ function proximamente() {
     <button class="btn cta" id="nOk" style="margin-top:14px">Entendido</button></div>`);
   $('#nOk').onclick = m.cerrar;
 }
-/* ---------- capacitaciones: videos para aprender a usar la app ----------
-   Para sumar un video: subí el .mp4 y su portada .jpg al repositorio (junto a index.html)
-   y agregá una línea a esta lista con el título y los nombres exactos de los archivos. */
-const CAPACITACIONES = [
-  { titulo: 'Cómo recuperar contraseña', video: 'video-recuperar-contrasena.mp4', portada: 'video-recuperar-contrasena.jpg' },
-  { titulo: 'Cómo pedir limpieza', video: 'video-pedir-limpieza.mp4', portada: 'video-pedir-limpieza.jpg' },
-  { titulo: 'Cómo pedir un insumo', video: 'video-pedir-insumo.mp4', portada: 'video-pedir-insumo.jpg' }
-];
-function vCapacitaciones() {
-  S.pantalla = 'capacitaciones';
-  pantalla(true, `<h1 class="tit">Capacitaciones</h1>${CAPACITACIONES.map(videoHTML).join('')}`);
-  activarVideos();
-}
-function videoHTML(v) {
-  return `<section class="capac"><h2>${esc(v.titulo)}</h2>
-    <video controls playsinline preload="none" poster="${esc(v.portada)}" src="${esc(v.video)}" aria-label="${esc(v.titulo)}"></video></section>`;
-}
-/* el mismo video, para quien todavía no puede entrar (enlace en la pantalla de ingreso) */
-function vVideoIngreso(mailPrevio) {
-  S.pantalla = 'login';
-  app().innerHTML = `<main><div class="login"><img class="logo" src="${LOGO_DGRFISS_AZUL}" alt="Buenos Aires Ciudad · DGRFISS">
-    ${videoHTML(CAPACITACIONES[0])}
-    <button class="btn cta" id="vVolver">Volver al ingreso</button></div></main>`;
-  window.scrollTo(0, 0);
-  $('#vVolver').onclick = () => { vLogin(); $('#lem').value = mailPrevio || ''; };
-  activarVideos();
-}
-function activarVideos() {
-  const vs = [...document.querySelectorAll('.capac video')];
-  vs.forEach(v => {
-    v.onplay = () => vs.forEach(o => { if (o !== v) o.pause(); });
-    v.onerror = () => toast('No se pudo cargar el video. Revisá la conexión y probá de nuevo.', true);
-  });
-}
 function perfilHTML() {
   const p = S.ini.perfil;
   if (S.ini.user.rol !== 'OPERARIO' || !p) return '';
@@ -1846,45 +1793,16 @@ function avisarNuevas(data) {
   const pend = data.filter(s => s.tipo === 'RECLAMO' && ['ABIERTO', 'EN_CURSO'].includes(s.estado));
   const nuevas = pend.filter(s => !vistas.includes(s.id));
   try { localStorage.setItem(k, JSON.stringify(vistas.concat(nuevas.map(s => s.id)).slice(-300))); } catch (e) { /* sin memoria */ }
-  if (SIN_CARTEL) { SIN_CARTEL = false; return; }   // viene de tocar el aviso: ya vio la pantalla de color
   if (!nuevas.length) return;
   try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { /* sin vibración */ }
   const m = document.createElement('div'); m.id = 'modalNuevas'; m.className = 'modal';
   m.innerHTML = `<div class="modal-c" role="dialog" aria-modal="true" aria-labelledby="nuevT">
-    <h2 id="nuevT" class="nuevas-t">🔔 ${nuevas.length === 1 ? 'Existe solicitud de limpieza' : 'Existen varias solicitudes de limpieza'}</h2>
-    <p style="margin:0">Fijate si es en tu lugar:</p>
+    <h2 id="nuevT" class="nuevas-t">🔔 ${nuevas.length === 1 ? 'Hay una solicitud nueva' : 'Hay ' + nuevas.length + ' solicitudes nuevas'}</h2>
+    <p style="margin:0">Tenés trabajo nuevo para hacer:</p>
     <ul class="nuevas-l">${nuevas.slice(0, 4).map(s => `<li>${s.urgente ? '🚨 ' : ''}<b>${esc(s.categoria)}</b><br>${esc(caminoDe(s))}</li>`).join('')}${nuevas.length > 4 ? `<li>y ${nuevas.length - 4} más…</li>` : ''}</ul>
     <button class="btn cta" id="nuevOk">Ver mis tareas</button></div>`;
   document.body.appendChild(m); asegurarHist();
   $('#nuevOk').onclick = () => { m.remove(); soltarHist(); if (S.tab !== 'hacer') cambiarTab('hacer'); };
-}
-
-/* ---------- v4.22: pantalla de color al tocar un aviso ----------
-   Unos 2 segundos a pantalla completa y pasa sola a las tareas. Los datos los deja guardados sw.js al tocar el aviso. */
-const MS_PANT_AVISO = 2200;
-async function leerAviso() {
-  try {
-    const r = await caches.match('./__aviso'); if (!r) return {};
-    const d = await r.json();
-    (await caches.keys()).forEach(async k => { try { await (await caches.open(k)).delete('./__aviso'); } catch (e) { /* */ } });
-    return Date.now() - d.ts < 10 * 60000 ? d : {};
-  } catch (e) { return {}; }
-}
-function pantallaAviso(d) {
-  const viejo = document.getElementById('pantAviso'); if (viejo) viejo.remove();
-  const varias = d.aviso === 'varias', urg = d.aviso === 'urgente', lugar = String(d.lugar || '').trim();
-  const el = document.createElement('div'); el.id = 'pantAviso'; el.className = urg ? 'urgente' : ''; el.setAttribute('role', 'alert');
-  el.innerHTML = `<div class="pa-e" aria-hidden="true">${urg ? '🚨' : '🧹'}</div>
-    <div class="pa-t">${varias ? 'Existen varias solicitudes de limpieza' : 'Existe solicitud ' + (urg ? 'URGENTE ' : '') + 'de limpieza'}${lugar ? ' en ' + esc(lugar) : ''}</div>
-    ${d.otra === '1' ? '<div class="pa-o">No quedó bien: hay que volver a limpiar</div>' : ''}`;
-  document.body.appendChild(el);
-  const cerrar = () => el.remove();
-  el.onclick = cerrar; setTimeout(cerrar, MS_PANT_AVISO);
-}
-async function abrirDesdeAviso() {
-  const d = await leerAviso();
-  SIN_CARTEL = true; S.tab = 'hacer';
-  cerrarCapas(); pantallaAviso(d); vHome();
 }
 
 /* ---------- v4.15: resumen de vencimientos para la empresa ---------- */
@@ -2146,7 +2064,6 @@ function pintarAvisoPush() {
       ? 'Los avisos están bloqueados. Para activarlos, entrá a la configuración del navegador o del celular, buscá esta app y permití las notificaciones.'
       : ['OPERARIO', 'EMPRESA'].includes(S.ini.user.rol)
         ? 'Activá los avisos para que te llegue una notificación apenas entre una solicitud nueva.'
-        : S.ini.user.rol === 'FISCAL' ? 'Activá los avisos para enterarte en el momento cuando terminen tu pedido.'
         : 'Activá los avisos para enterarte en el momento cuando terminen tu pedido y poder calificarlo.';
   c.innerHTML = `<div class="push-av"><div class="push-t">🔔 <b>Avisos al celular</b></div><p>${txt}</p>
     <div class="fila2">${st === 'default' ? '<button class="btn cta" id="pushSi">Activar avisos</button>' : ''}<button class="btn sec" id="pushNo">${st === 'default' ? 'Ahora no' : 'Entendido'}</button></div></div>`;
@@ -2167,7 +2084,7 @@ async function activarPush() {
 function ofrecerAvisosTrasEnviar() {
   if (estadoPush() !== 'default') return;
   const m = modalNom(`<div style="text-align:center"><div style="font-size:44px" aria-hidden="true">🔔</div><h2 style="margin:6px 0">¿Te avisamos cuando esté listo?</h2>
-    <p>Te mandamos una notificación al celular cuando terminen de limpiar${S.ini.user.rol === 'FISCAL' ? '' : ', para que nos cuentes cómo quedó'}.</p>
+    <p>Te mandamos una notificación al celular cuando terminen de limpiar, para que nos cuentes cómo quedó.</p>
     <button class="btn cta" id="pushSiM" style="margin-top:10px">Sí, avisame</button><button class="btn sec" id="pushNoM" style="margin-top:8px">Ahora no</button></div>`);
   m.dataset.push = '1';
   $('#pushSiM').onclick = activarPush;
@@ -2175,11 +2092,6 @@ function ofrecerAvisosTrasEnviar() {
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
   if (!e.data || !S.token) return;
-  if (e.data.aviso) {   // v4.22: tocó un aviso de solicitud nueva con la app abierta
-    if (!S.ini) return;
-    if (S.ini.user.rol === 'OPERARIO') return abrirDesdeAviso();
-    if (!e.data.id) { cerrarCapas(); return vHome(); }
-  }
   if (e.data.tipo === 'abrir' && e.data.id) return vDetalle(String(e.data.id).replace(/[^A-Za-z0-9-]/g, ''));
   if (e.data.tipo === 'push' && S.pantalla === 'home') cargarTab(true);
 });
