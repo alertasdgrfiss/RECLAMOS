@@ -55,6 +55,7 @@
   .mbtn:active{transform:translateY(1px)}
   .capac{background:var(--bl);border:1px solid var(--bo);border-radius:16px;padding:14px;margin-bottom:16px}
   .capac h2{margin:0 0 10px}
+  .capac a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}
   .capac video{display:block;width:100%;max-width:320px;aspect-ratio:9/16;margin:0 auto;border-radius:12px;background:var(--az)}
 
   /* Pestañas y tarjetas */
@@ -732,7 +733,7 @@ function vHome() {
   if (i.puedeCrear.includes('RECLAMO') && i.user.rol !== 'FISCAL') btns.splice(1, 0, ['MANT', 'Solicitud de mantenimiento', 'Algo se rompió o no funciona']);
   if (i.user.rol === 'EMPRESA') btns.push(['NOMINA', 'Gestión de nómina', 'Altas, bajas y datos del personal']);
   const gestiona = btns.length > 0;   // el operario no gestiona pedidos: ve primero sus tareas
-  btns.push(['CAPAC', 'Capacitaciones', 'Videos para aprender a usar la app']);
+  btns.push(['CAPAC', 'Capacitaciones', 'Manual y videos para aprender a usar la app']);
   const menu = `<div class="menu">${btns.map(b => `<button class="mbtn" onclick="${b[0] === 'NOMINA' ? 'vNomina()' : b[0] === 'CAPAC' ? 'vCapacitaciones()' : b[0] === 'MANT' ? 'proximamente()' : `vNuevo('${b[0]}')`}"><span class="ico">${ICONOS[b[0]]}</span><span class="txt"><b>${b[1]}</b><small>${b[2]}</small></span></button>`).join('')}</div>`;
   const tabs = tabsRol();
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
@@ -1805,9 +1806,22 @@ const CAPACITACIONES = [
   { titulo: 'Cómo pedir limpieza', video: 'video-pedir-limpieza.mp4', portada: 'video-pedir-limpieza.jpg' },
   { titulo: 'Cómo pedir un insumo', video: 'video-pedir-insumo.mp4', portada: 'video-pedir-insumo.jpg' }
 ];
+/* Manuales en PDF: cada persona ve el de su rol; fiscales y administración ven los tres.
+   Para actualizar uno, subí el PDF al repositorio con el mismo nombre. */
+const MANUALES = [
+  { rol: 'SOLICITANTE', titulo: 'Manual para solicitantes', pdf: 'Manual app de limpieza - Solicitantes.pdf' },
+  { rol: 'OPERARIO', titulo: 'Manual para operarios', pdf: 'Manual app de limpieza - Operarios.pdf' },
+  { rol: 'EMPRESA', titulo: 'Manual para empresas', pdf: 'Manual app de limpieza - Empresa.pdf' }
+];
+function manualHTML(m) {
+  return `<section class="capac"><h2>📖 ${esc(m.titulo)}</h2>
+    <p class="ayuda" style="margin:0 0 12px">Paso a paso, con imágenes. Para leer, sin sonido.</p>
+    <a class="btn cta" href="${encodeURI(m.pdf)}" target="_blank" rel="noopener">Abrir el manual</a></section>`;
+}
 function vCapacitaciones() {
+  const propios = MANUALES.filter(m => m.rol === S.ini.user.rol), manuales = propios.length ? propios : MANUALES;
   S.pantalla = 'capacitaciones';
-  pantalla(true, `<h1 class="tit">Capacitaciones</h1>${CAPACITACIONES.map(videoHTML).join('')}`);
+  pantalla(true, `<h1 class="tit">Capacitaciones</h1>${manuales.map(manualHTML).join('')}${CAPACITACIONES.map(videoHTML).join('')}`);
   activarVideos();
 }
 function videoHTML(v) {
