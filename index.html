@@ -293,6 +293,15 @@
   .pr-fotos{display:flex;gap:8px}.pr-fotos div{flex:1;text-align:center;font-size:11px}
   .pr-fotos img{max-width:100%;max-height:200px;border:1px solid #ccc}
   .pr-firmas{display:flex;gap:40px;margin-top:40px}.pr-firmas div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px;font-size:11px}
+  /* v4.24: OS con formato de nota formal */
+  .os-num{text-align:right;font-size:26px;font-weight:700;letter-spacing:1px;margin:-4px 0 2px}
+  .os-fecha{text-align:right;font-weight:700;font-size:13px;margin:0 0 12px}
+  .os-dat{font-weight:700;font-size:12.5px;line-height:1.45;text-transform:uppercase;margin-bottom:12px}
+  .os-dat span{font-weight:700}
+  .os-tit{font-weight:700;font-size:13px;margin:0}.os-tema{font-weight:700;font-size:13px;margin:0 0 10px;text-transform:uppercase}
+  .os-txt p{text-indent:36px;text-align:justify;margin:0 0 9px;font-size:12.5px;line-height:1.5}
+  .os-anexo{margin-top:14px;break-before:page}.os-anexo h3{font-size:12px;text-transform:uppercase;margin:0 0 6px;color:#153244;border-bottom:1px solid #153244;padding-bottom:3px}
+  .pr-firmas.os-f{margin-top:46px}.pr-firmas.os-f div{font-size:11px;line-height:1.35}
   .semaf{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px}
   .s-VERDE{background:#16704a}.s-AMARILLO{background:#e0a100}.s-ROJO{background:var(--rojo)}
   .barra-cal{height:10px;background:var(--suave);border-radius:6px;overflow:hidden;margin:8px 0 4px}
@@ -1737,23 +1746,51 @@ async function imprimirOS(id) {
     const [fa, fd] = await Promise.all([foto(t && t.fotoAntes), foto(t && t.fotoDespues)]);
     const demora = t && t.venc ? Math.round(((t.resueltoTs || Date.now()) - t.venc) / 60000) : 0;
     const hsOS = Math.round((os.plazoMin || 2880) / 60);
-    $('#print').innerHTML = cabeceraImpresion('Orden de Servicio N° ' + os.id) +
-      `<div class="pr-sec">${filasPr([['Establecimiento', os.efector], ['Contratista', ef.empresa || '_______________________'], ['Orden de compra / Licitación', ef.oc || '_______________________'],
-        ['Ticket vinculado', t ? '#' + t.id : '—'], ['Fecha de emisión', fh(os.emisionTs)]])}</div>` +
+    const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const fEm = new Date(os.emisionTs || os.alta || Date.now());
+    const fechaLarga = 'CABA, ' + fEm.getDate() + ' de ' + MESES[fEm.getMonth()] + ' de ' + fEm.getFullYear();
+    const art = (t && t.articulo) || d.articulo || '7.5';
+    const lugarT = t ? [t.sector, efCorto(t.efector)].filter(Boolean).join(', ') : '';
+    const cumplioTarde = t && t.resueltoTs && t.resueltoTs > t.venc;
+    // Tema y texto: automáticos para las OS por vencimiento; con el asunto y el detalle del fiscal para las cargadas a mano
+    const tema = t ? 'INCUMPLIMIENTO DE PLAZO – SOLICITUD DE LIMPIEZA #' + t.id : (os.asunto || 'ORDEN DE SERVICIO');
+    const parrafos = t ? [
+      `Esta Fiscalización notifica a la empresa contratista que la solicitud de limpieza <b>#${esc(t.id)}</b> (${esc(t.categoria)}) en <b>${esc(lugarT)}</b>, cargada el ${esc(fh(t.alta))}, tenía un plazo máximo de ${esc(dur(t.plazoMin))} según el Art. ${esc(art)} del Pliego de Especificaciones Técnicas, con vencimiento el ${esc(fh(t.venc))}.`,
+      cumplioTarde ? `La tarea fue informada como terminada el ${esc(fh(t.resueltoTs))}, con una demora de ${esc(dur(demora))} respecto del plazo establecido.`
+        : `Al vencimiento del plazo no se registró el cumplimiento de la tarea${demora > 0 ? ', que a la fecha acumula una demora de ' + esc(dur(demora)) : ''}.`,
+      `En consecuencia, se intima a la contratista a regularizar la situación descripta <b>de manera inmediata</b> y a dar respuesta por escrito dentro de las ${hsOS} horas de notificada la presente.`
+    ] : [
+      ...(String(os.descripcion || '').split(/\n+/).filter(x => x.trim()).map(x => esc(x))),
+      `Se intima a la contratista a dar cumplimiento a lo indicado y a responder por escrito dentro de las ${hsOS} horas de notificada la presente.`
+    ];
+    parrafos.push(`Se le recuerda que la falta de notificación de esta Orden de Servicio en el ${esc(ef.libro || 'Libro de Órdenes')} dentro de las 24 horas de emitida hace correr la penalidad del inciso s (0,20% por día de demora). La contratista podrá presentar su descargo dentro de los ${d.diasDescargo || 5} días hábiles de notificada (Art. 53 PBCP).`);
+    if (os.descripcion && t) parrafos.push(`<b>Observaciones de la Fiscalización:</b> ${esc(os.descripcion)}`);
+    const firmante = String(S.ini.user.nombre || '').replace(/ \(prueba.*$/, '');
+    const cargo = S.ini.user.rol === 'FISCAL' ? 'Fiscal de limpieza – DGRFISS' : 'Fiscalización – DGRFISS';
+    const num = String(os.id).match(/(\d+)\s*$/);
+    $('#print').innerHTML = `<div class="pr-head"><img src="${LOGO_DGRFISS_AZUL}" alt=""><div class="t"><b>GCBA – Ministerio de Salud</b><br>Dirección General de Recursos Físicos en Salud</div></div>
+      ${num ? `<div class="os-num">${esc(String(Number(num[1])).padStart(3, '0'))}</div>` : ''}
+      <div class="os-fecha">${esc(fechaLarga)}</div>
+      <div class="os-dat">Establecimiento: ${esc(os.efector)}${ef.direccion ? ' – ' + esc(ef.direccion) : ''}<br>
+        Expediente N°: ${esc(ef.expediente || '____________________')}<br>
+        Licitación / Orden de compra N°: ${esc(ef.oc || '____________________')}<br>
+        Empresa: ${esc(ef.empresa || '____________________')}<br>
+        Servicio: Limpieza integral${t ? ' · Ticket vinculado #' + esc(t.id) : ''}</div>
+      <p class="os-tit">ORDEN DE SERVICIO N° ${esc(os.id)}</p>
+      <p class="os-tema">Tema: ${esc(tema)}</p>
+      <div class="os-txt">${parrafos.map(x => `<p>${x}</p>`).join('')}</div>
+      <div class="pr-firmas os-f"><div><b>${esc(firmante)}</b><br>${esc(cargo)}<br>Firma y aclaración</div><div>Contratista – Representante Técnico<br>Firma, aclaración y fecha de notificación</div></div>
+      <div class="os-anexo"><h3>Anexo – Datos de la orden</h3>` +
       (t ? `<div class="pr-sec"><h4>1) Detalle</h4>${filasPr([['Sector', t.sector + (t.tipoArea ? ' · Área ' + t.tipoArea.toLowerCase() : '') + (t.asistencial ? ' · ' + (t.asistencial === 'SI' ? 'asistencial' : 'no asistencial') : '')],
         ['Motivo', t.categoria], ['Detalle', t.descripcion], ['Solicitante', t.creadoNombre]])}</div>
-      <div class="pr-sec"><h4>2) Trazabilidad horaria</h4>${filasPr([['Apertura / notificación', fh(t.alta)], ['Plazo máximo (Art. ' + (t.articulo || '7.5') + ' PET)', dur(t.plazoMin)], ['Vencimiento', fh(t.venc)],
+      <div class="pr-sec"><h4>2) Trazabilidad horaria</h4>${filasPr([['Apertura / notificación', fh(t.alta)], ['Plazo máximo (Art. ' + art + ' PET)', dur(t.plazoMin)], ['Vencimiento', fh(t.venc)],
         ['Estado al vencimiento', t.resueltoTs && t.resueltoTs <= t.venc ? 'Cumplido en término' : 'Sin cierre al vencimiento'], ['Cierre de la empresa', t.resueltoTs ? fh(t.resueltoTs) + ' · ' + t.resueltoPor : 'Sin cierre'],
         ['Demora', demora > 0 ? dur(demora) : '—'], ['Reaperturas', String(t.reaperturas || 0)]])}</div>` :
-      `<div class="pr-sec"><h4>1) Detalle</h4>${filasPr([['Asunto', os.asunto], ['Sector', os.sector], ['Detalle', os.descripcion]])}</div>`) +
-      `<div class="pr-sec"><h4>${t ? '3' : '2'}) Encuadre</h4>${filasPr([['Norma', 'Art. ' + ((t && t.articulo) || '7.5') + ' PET' + (ef.tipo && ef.tipo !== 'HOSPITAL' && ef.tipo !== 'SEDE' ? ' CeSAC/extrahospitalarios' : '') + ' y Art. 53 PBCP – Limpieza 2026'], ['Penalidad (Art. 53 PBCP)', inc ? inc.inciso : '—'],
+      `<div class="pr-sec"><h4>1) Detalle</h4>${filasPr([['Asunto', os.asunto], ['Sector', os.sector], ['Fecha de emisión', fh(os.emisionTs)]])}</div>`) +
+      `<div class="pr-sec"><h4>${t ? '3' : '2'}) Encuadre</h4>${filasPr([['Norma', 'Art. ' + art + ' PET' + (ef.tipo && ef.tipo !== 'HOSPITAL' && ef.tipo !== 'SEDE' ? ' CeSAC/extrahospitalarios' : '') + ' y Art. 53 PBCP – Limpieza 2026'], ['Penalidad (Art. 53 PBCP)', inc ? inc.inciso : '—'],
         ['Calificación', inc ? 'Falta ' + inc.gravedad.toLowerCase() + ' – ' + inc.regla : '—'], ['Reincidencia', d.incumplimientosMes ? d.incumplimientosMes + ' incumplimiento(s) en el mes' : '—']])}</div>` +
       (t ? `<div class="pr-sec"><h4>4) Registro fotográfico</h4><div class="pr-fotos"><div>${fa ? `<img src="${fa}" alt="">` : 'Sin foto'}<br>Apertura</div><div>${fd ? `<img src="${fd}" alt="">` : 'Sin foto'}<br>Cierre</div></div></div>` : '') +
-      `<div class="pr-sec"><h4>${t ? '5' : '3'}) Intimación</h4><p style="margin:0">Se intima a la contratista a regularizar la situación descripta y a dar respuesta por escrito dentro de las ${hsOS} horas de notificada la presente.
-        Se le recuerda que la falta de notificación de esta Orden de Servicio en el ${esc(ef.libro || 'Libro de Órdenes')} dentro de las 24 horas de emitida hace correr la penalidad del inciso s (0,20% por día de demora).
-        La contratista podrá presentar su descargo dentro de los ${d.diasDescargo || 5} días hábiles de notificada (Art. 53 PBCP).</p>
-        ${os.descripcion && t ? `<p style="margin:6px 0 0"><b>Observaciones:</b> ${esc(os.descripcion)}</p>` : ''}</div>
-      <div class="pr-firmas"><div>Fiscalización<br>Firma y aclaración</div><div>Contratista – Representante Técnico<br>Firma, aclaración y fecha</div></div>`;
+      `</div>`;
     await imprimirYEsperar();
     if (!os.impresoTs) {   // v4.19: la primera impresión saca la OS de "Sin imprimir"
       try { const r = await call('osImpresa', { id: os.id }); if (r.primera) toast('Listo: la OS pasó a Finalizadas. Acordate de firmarla con la empresa.'); } catch (e) { /* se marca la próxima vez */ }
